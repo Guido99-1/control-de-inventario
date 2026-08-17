@@ -1,0 +1,252 @@
+@page "/compras/proveedores"
+@rendermode InteractiveServer
+@using control_de_inventario.Data
+@using control_de_inventario.Data.Entities
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<ControlInventarioContext> DbFactory
+
+<PageTitle>Proveedores</PageTitle>
+
+<h1>Proveedores</h1>
+<p class="text-muted">Licoreras, distribuidoras de alimentos, mayoristas — a quién se le compra.</p>
+
+@if (mensajeError is not null)
+{
+    <div class="alert alert-danger">@mensajeError</div>
+}
+
+<div class="card mb-4">
+    <div class="card-body">
+        <h5 class="card-title">@(editandoId is null ? "Nuevo proveedor" : "Editar proveedor")</h5>
+        <EditForm Model="formModel" OnValidSubmit="Guardar">
+            <DataAnnotationsValidator />
+            <div class="row g-2">
+                <div class="col-md-4">
+                    <label class="form-label">Razón social</label>
+                    <InputText class="form-control" @bind-Value="formModel.RazonSocial" />
+                    <ValidationMessage For="() => formModel.RazonSocial" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">RUC</label>
+                    <InputText class="form-control" @bind-Value="formModel.Ruc" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Contacto</label>
+                    <InputText class="form-control" @bind-Value="formModel.ContactoNombre" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Teléfono</label>
+                    <InputText class="form-control" @bind-Value="formModel.Telefono" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Email</label>
+                    <InputText class="form-control" @bind-Value="formModel.Email" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Condiciones de pago</label>
+                    <InputText class="form-control" @bind-Value="formModel.CondicionesPago" placeholder="Crédito 15 días" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Dirección</label>
+                    <InputText class="form-control" @bind-Value="formModel.Direccion" />
+                </div>
+                <div class="col-md-2 form-check ps-4 d-flex align-items-end">
+                    <div>
+                        <InputCheckbox class="form-check-input" id="activo" @bind-Value="formModel.Activo" />
+                        <label class="form-check-label" for="activo">Activo</label>
+                    </div>
+                </div>
+                <div class="col-md-3 d-flex align-items-end gap-2">
+                    <button type="submit" class="btn btn-primary">@(editandoId is null ? "Agregar" : "Guardar")</button>
+                    @if (editandoId is not null)
+                    {
+                        <button type="button" class="btn btn-outline-secondary" @onclick="CancelarEdicion">Cancelar</button>
+                    }
+                </div>
+            </div>
+            <ValidationSummary class="text-danger mt-2" />
+        </EditForm>
+    </div>
+</div>
+
+@if (proveedores is null)
+{
+    <p><em>Cargando...</em></p>
+}
+else if (proveedores.Count == 0)
+{
+    <p class="text-muted">Todavía no hay proveedores registrados.</p>
+}
+else
+{
+<div class="table-responsive">
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th>Razón social</th>
+                <th>RUC</th>
+                <th>Contacto</th>
+                <th>Teléfono</th>
+                <th>Estado</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var p in proveedores)
+            {
+                <tr>
+                    <td>@p.RazonSocial</td>
+                    <td>@p.Ruc</td>
+                    <td>@p.ContactoNombre</td>
+                    <td>@p.Telefono</td>
+                    <td>
+                        @if (p.Activo)
+                        {
+                            <span class="badge text-bg-success">Activo</span>
+                        }
+                        else
+                        {
+                            <span class="badge text-bg-secondary">Inactivo</span>
+                        }
+                    </td>
+                    <td class="text-end">
+                        <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => EditarProveedor(p)">Editar</button>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => EliminarProveedor(p.IdProveedor)">Eliminar</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+}
+
+@code {
+    private List<Proveedor>? proveedores;
+    private ProveedorFormModel formModel = new();
+    private int? editandoId;
+    private string? mensajeError;
+
+    protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        proveedores = await db.Proveedores.OrderBy(p => p.RazonSocial).ToListAsync();
+    }
+
+    private void EditarProveedor(Proveedor p)
+    {
+        editandoId = p.IdProveedor;
+        formModel = new ProveedorFormModel
+        {
+            RazonSocial = p.RazonSocial,
+            Ruc = p.Ruc,
+            ContactoNombre = p.ContactoNombre,
+            Telefono = p.Telefono,
+            Email = p.Email,
+            CondicionesPago = p.CondicionesPago,
+            Direccion = p.Direccion,
+            Activo = p.Activo
+        };
+    }
+
+    private void CancelarEdicion()
+    {
+        editandoId = null;
+        formModel = new ProveedorFormModel();
+    }
+
+    private async Task Guardar()
+    {
+        mensajeError = null;
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        if (editandoId is null)
+        {
+            db.Proveedores.Add(new Proveedor
+            {
+                RazonSocial = formModel.RazonSocial.Trim(),
+                Ruc = string.IsNullOrWhiteSpace(formModel.Ruc) ? null : formModel.Ruc.Trim(),
+                ContactoNombre = string.IsNullOrWhiteSpace(formModel.ContactoNombre) ? null : formModel.ContactoNombre.Trim(),
+                Telefono = string.IsNullOrWhiteSpace(formModel.Telefono) ? null : formModel.Telefono.Trim(),
+                Email = string.IsNullOrWhiteSpace(formModel.Email) ? null : formModel.Email.Trim(),
+                CondicionesPago = string.IsNullOrWhiteSpace(formModel.CondicionesPago) ? null : formModel.CondicionesPago.Trim(),
+                Direccion = string.IsNullOrWhiteSpace(formModel.Direccion) ? null : formModel.Direccion.Trim(),
+                Activo = formModel.Activo
+            });
+        }
+        else
+        {
+            var entidad = await db.Proveedores.FindAsync(editandoId.Value);
+            if (entidad is null) { mensajeError = "El proveedor ya no existe."; return; }
+            entidad.RazonSocial = formModel.RazonSocial.Trim();
+            entidad.Ruc = string.IsNullOrWhiteSpace(formModel.Ruc) ? null : formModel.Ruc.Trim();
+            entidad.ContactoNombre = string.IsNullOrWhiteSpace(formModel.ContactoNombre) ? null : formModel.ContactoNombre.Trim();
+            entidad.Telefono = string.IsNullOrWhiteSpace(formModel.Telefono) ? null : formModel.Telefono.Trim();
+            entidad.Email = string.IsNullOrWhiteSpace(formModel.Email) ? null : formModel.Email.Trim();
+            entidad.CondicionesPago = string.IsNullOrWhiteSpace(formModel.CondicionesPago) ? null : formModel.CondicionesPago.Trim();
+            entidad.Direccion = string.IsNullOrWhiteSpace(formModel.Direccion) ? null : formModel.Direccion.Trim();
+            entidad.Activo = formModel.Activo;
+        }
+
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            mensajeError = "No se pudo guardar: revisa que el RUC no esté repetido.";
+            return;
+        }
+
+        CancelarEdicion();
+        await CargarAsync();
+    }
+
+    private async Task EliminarProveedor(int id)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var entidad = await db.Proveedores.FindAsync(id);
+        if (entidad is null) return;
+
+        try
+        {
+            db.Proveedores.Remove(entidad);
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            mensajeError = "No se puede eliminar: este proveedor ya tiene compras, lotes o productos asociados.";
+            return;
+        }
+        await CargarAsync();
+    }
+
+    private class ProveedorFormModel
+    {
+        [Required(ErrorMessage = "La razón social es obligatoria")]
+        [StringLength(150)]
+        public string RazonSocial { get; set; } = string.Empty;
+
+        [StringLength(20)]
+        public string? Ruc { get; set; }
+
+        [StringLength(100)]
+        public string? ContactoNombre { get; set; }
+
+        [StringLength(30)]
+        public string? Telefono { get; set; }
+
+        [EmailAddress]
+        [StringLength(100)]
+        public string? Email { get; set; }
+
+        [StringLength(100)]
+        public string? CondicionesPago { get; set; }
+
+        [StringLength(4000)]
+        public string? Direccion { get; set; }
+
+        public bool Activo { get; set; } = true;
+    }
+}

@@ -1,0 +1,215 @@
+@page "/ventas/mesas"
+@rendermode InteractiveServer
+@using control_de_inventario.Data
+@using control_de_inventario.Data.Entities
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<ControlInventarioContext> DbFactory
+
+<PageTitle>Mesas</PageTitle>
+
+<h1>Mesas</h1>
+<p class="text-muted">Las mesas del salón. El estado (libre/ocupada/sucia) lo cambia normalmente el <a href="/ventas">mapa de mesas</a> solo — usa esto para corregirlo a mano o marcar una reservada.</p>
+
+@if (mensajeError is not null)
+{
+    <div class="alert alert-danger">@mensajeError</div>
+}
+
+<div class="card mb-4">
+    <div class="card-body">
+        <h5 class="card-title">@(editandoId is null ? "Nueva mesa" : "Editar mesa")</h5>
+        <EditForm Model="formModel" OnValidSubmit="Guardar">
+            <DataAnnotationsValidator />
+            <div class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label">Número</label>
+                    <InputText class="form-control" @bind-Value="formModel.Numero" placeholder="12" />
+                    <ValidationMessage For="() => formModel.Numero" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Capacidad</label>
+                    <InputNumber class="form-control" @bind-Value="formModel.Capacidad" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Zona</label>
+                    <InputText class="form-control" @bind-Value="formModel.Zona" placeholder="Terraza" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Estado</label>
+                    <InputSelect class="form-select" @bind-Value="formModel.Estado">
+                        <option value="libre">Libre</option>
+                        <option value="ocupada">Ocupada</option>
+                        <option value="sucia">Por limpiar</option>
+                        <option value="reservada">Reservada</option>
+                    </InputSelect>
+                </div>
+                <div class="col-md-2 form-check ps-4">
+                    <InputCheckbox class="form-check-input" id="activo" @bind-Value="formModel.Activo" />
+                    <label class="form-check-label" for="activo">Activa</label>
+                </div>
+                <div class="col-md-2 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary">@(editandoId is null ? "Agregar" : "Guardar")</button>
+                    @if (editandoId is not null)
+                    {
+                        <button type="button" class="btn btn-outline-secondary" @onclick="CancelarEdicion">Cancelar</button>
+                    }
+                </div>
+            </div>
+            <ValidationSummary class="text-danger mt-2" />
+        </EditForm>
+    </div>
+</div>
+
+@if (mesas is null)
+{
+    <p><em>Cargando...</em></p>
+}
+else if (mesas.Count == 0)
+{
+    <p class="text-muted">Todavía no hay mesas registradas.</p>
+}
+else
+{
+<div class="table-responsive">
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th>Número</th>
+                <th>Capacidad</th>
+                <th>Zona</th>
+                <th>Estado</th>
+                <th>Disponibilidad</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var m in mesas)
+            {
+                <tr>
+                    <td>@m.Numero</td>
+                    <td>@m.Capacidad</td>
+                    <td>@m.Zona</td>
+                    <td><span class="badge @EstadoBadge(m.Estado)">@m.Estado</span></td>
+                    <td>
+                        @if (m.Activo)
+                        {
+                            <span class="badge text-bg-success">Activa</span>
+                        }
+                        else
+                        {
+                            <span class="badge text-bg-secondary">Inactiva</span>
+                        }
+                    </td>
+                    <td class="text-end">
+                        <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => EditarMesa(m)">Editar</button>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => EliminarMesa(m.IdMesa)">Eliminar</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+}
+
+@code {
+    private List<Mesa>? mesas;
+    private MesaFormModel formModel = new();
+    private int? editandoId;
+    private string? mensajeError;
+
+    protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        mesas = await db.Mesas.OrderBy(m => m.Numero).ToListAsync();
+    }
+
+    private void EditarMesa(Mesa m)
+    {
+        editandoId = m.IdMesa;
+        formModel = new MesaFormModel { Numero = m.Numero, Capacidad = m.Capacidad, Zona = m.Zona, Activo = m.Activo, Estado = m.Estado };
+    }
+
+    private void CancelarEdicion()
+    {
+        editandoId = null;
+        formModel = new MesaFormModel();
+    }
+
+    private async Task Guardar()
+    {
+        mensajeError = null;
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        if (editandoId is null)
+        {
+            db.Mesas.Add(new Mesa
+            {
+                Numero = formModel.Numero.Trim(),
+                Capacidad = formModel.Capacidad,
+                Zona = string.IsNullOrWhiteSpace(formModel.Zona) ? null : formModel.Zona.Trim(),
+                Activo = formModel.Activo,
+                Estado = formModel.Estado
+            });
+        }
+        else
+        {
+            var entidad = await db.Mesas.FindAsync(editandoId.Value);
+            if (entidad is null) { mensajeError = "La mesa ya no existe."; return; }
+            entidad.Numero = formModel.Numero.Trim();
+            entidad.Capacidad = formModel.Capacidad;
+            entidad.Zona = string.IsNullOrWhiteSpace(formModel.Zona) ? null : formModel.Zona.Trim();
+            entidad.Activo = formModel.Activo;
+            entidad.Estado = formModel.Estado;
+        }
+
+        await db.SaveChangesAsync();
+        CancelarEdicion();
+        await CargarAsync();
+    }
+
+    private async Task EliminarMesa(int id)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var entidad = await db.Mesas.FindAsync(id);
+        if (entidad is null) return;
+
+        try
+        {
+            db.Mesas.Remove(entidad);
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            mensajeError = "No se puede eliminar: esta mesa ya tiene pedidos asociados.";
+            return;
+        }
+        await CargarAsync();
+    }
+
+    private class MesaFormModel
+    {
+        [Required(ErrorMessage = "El número es obligatorio")]
+        [StringLength(10)]
+        public string Numero { get; set; } = string.Empty;
+
+        [Range(1, 100)]
+        public int Capacidad { get; set; } = 4;
+
+        [StringLength(40)]
+        public string? Zona { get; set; }
+
+        public bool Activo { get; set; } = true;
+        public string Estado { get; set; } = "libre";
+    }
+
+    private static string EstadoBadge(string estado) => estado switch
+    {
+        "libre" => "text-bg-success",
+        "ocupada" => "text-bg-warning",
+        "sucia" => "text-bg-secondary",
+        "reservada" => "text-bg-info",
+        _ => "text-bg-secondary"
+    };
+}

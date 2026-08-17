@@ -1,0 +1,178 @@
+@page "/insumos/unidades"
+@rendermode InteractiveServer
+@using control_de_inventario.Data
+@using control_de_inventario.Data.Entities
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<ControlInventarioContext> DbFactory
+
+<PageTitle>Unidades de medida</PageTitle>
+
+<h1>Unidades de medida</h1>
+<p class="text-muted">Gramo, kilogramo, litro, unidad, taza… lo que usan los insumos y las recetas.</p>
+
+@if (mensajeError is not null)
+{
+    <div class="alert alert-danger">@mensajeError</div>
+}
+
+<div class="card mb-4">
+    <div class="card-body">
+        <h5 class="card-title">@(editandoId is null ? "Nueva unidad" : "Editar unidad")</h5>
+        <EditForm Model="formModel" OnValidSubmit="Guardar">
+            <DataAnnotationsValidator />
+            <div class="row g-2 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label">Nombre</label>
+                    <InputText class="form-control" @bind-Value="formModel.Nombre" placeholder="Kilogramo" />
+                    <ValidationMessage For="() => formModel.Nombre" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Abreviatura</label>
+                    <InputText class="form-control" @bind-Value="formModel.Abreviatura" placeholder="kg" />
+                    <ValidationMessage For="() => formModel.Abreviatura" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Tipo</label>
+                    <InputSelect class="form-select" @bind-Value="formModel.Tipo">
+                        <option value="peso">Peso</option>
+                        <option value="volumen">Volumen</option>
+                        <option value="unidad">Unidad</option>
+                    </InputSelect>
+                </div>
+                <div class="col-md-2 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary">@(editandoId is null ? "Agregar" : "Guardar")</button>
+                    @if (editandoId is not null)
+                    {
+                        <button type="button" class="btn btn-outline-secondary" @onclick="CancelarEdicion">Cancelar</button>
+                    }
+                </div>
+            </div>
+            <ValidationSummary class="text-danger mt-2" />
+        </EditForm>
+    </div>
+</div>
+
+@if (unidades is null)
+{
+    <p><em>Cargando...</em></p>
+}
+else if (unidades.Count == 0)
+{
+    <p class="text-muted">Todavía no hay unidades registradas.</p>
+}
+else
+{
+<div class="table-responsive">
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th>Nombre</th>
+                <th>Abreviatura</th>
+                <th>Tipo</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var u in unidades)
+            {
+                <tr>
+                    <td>@u.Nombre</td>
+                    <td>@u.Abreviatura</td>
+                    <td class="text-capitalize">@u.Tipo</td>
+                    <td class="text-end">
+                        <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => EditarUnidad(u)">Editar</button>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => EliminarUnidad(u.IdUnidad)">Eliminar</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+}
+
+@code {
+    private List<UnidadMedida>? unidades;
+    private UnidadFormModel formModel = new();
+    private int? editandoId;
+    private string? mensajeError;
+
+    protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        unidades = await db.UnidadesMedida.OrderBy(u => u.Nombre).ToListAsync();
+    }
+
+    private void EditarUnidad(UnidadMedida u)
+    {
+        editandoId = u.IdUnidad;
+        formModel = new UnidadFormModel { Nombre = u.Nombre, Abreviatura = u.Abreviatura, Tipo = u.Tipo };
+    }
+
+    private void CancelarEdicion()
+    {
+        editandoId = null;
+        formModel = new UnidadFormModel();
+    }
+
+    private async Task Guardar()
+    {
+        mensajeError = null;
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        if (editandoId is null)
+        {
+            db.UnidadesMedida.Add(new UnidadMedida
+            {
+                Nombre = formModel.Nombre.Trim(),
+                Abreviatura = formModel.Abreviatura.Trim(),
+                Tipo = formModel.Tipo
+            });
+        }
+        else
+        {
+            var entidad = await db.UnidadesMedida.FindAsync(editandoId.Value);
+            if (entidad is null) { mensajeError = "La unidad ya no existe."; return; }
+            entidad.Nombre = formModel.Nombre.Trim();
+            entidad.Abreviatura = formModel.Abreviatura.Trim();
+            entidad.Tipo = formModel.Tipo;
+        }
+
+        await db.SaveChangesAsync();
+        CancelarEdicion();
+        await CargarAsync();
+    }
+
+    private async Task EliminarUnidad(int id)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var entidad = await db.UnidadesMedida.FindAsync(id);
+        if (entidad is null) return;
+
+        try
+        {
+            db.UnidadesMedida.Remove(entidad);
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            mensajeError = "No se puede eliminar: hay productos o recetas usando esta unidad.";
+            return;
+        }
+        await CargarAsync();
+    }
+
+    private class UnidadFormModel
+    {
+        [Required(ErrorMessage = "El nombre es obligatorio")]
+        [StringLength(40)]
+        public string Nombre { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "La abreviatura es obligatoria")]
+        [StringLength(10)]
+        public string Abreviatura { get; set; } = string.Empty;
+
+        public string Tipo { get; set; } = "unidad";
+    }
+}

@@ -1,0 +1,43 @@
+@rendermode InteractiveServer
+@using control_de_inventario.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<ControlInventarioContext> DbFactory
+@inject SesionService Sesion
+
+<div class="quien-eres">
+    <label class="small text-muted mb-0 me-1">👤</label>
+    <select class="form-select form-select-sm" value="@Sesion.UsuarioActivoId" @onchange="CambiarUsuario">
+        <option value="">-- ¿Quién eres? --</option>
+        @foreach (var u in usuarios)
+        {
+            <option value="@u.IdUsuario">@u.NombreCompleto</option>
+        }
+    </select>
+</div>
+
+@code {
+    private List<Data.Entities.Usuario> usuarios = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        usuarios = await db.Usuarios.Where(u => u.Activo).OrderBy(u => u.NombreCompleto).ToListAsync();
+    }
+
+    private async Task CambiarUsuario(ChangeEventArgs e)
+    {
+        var valor = e.Value?.ToString();
+        if (string.IsNullOrEmpty(valor))
+        {
+            await Sesion.LimpiarAsync();
+            return;
+        }
+
+        var id = int.Parse(valor);
+        var usuario = usuarios.FirstOrDefault(u => u.IdUsuario == id);
+        if (usuario is not null)
+        {
+            await Sesion.EstablecerAsync(usuario.IdUsuario, usuario.NombreCompleto);
+        }
+    }
+}

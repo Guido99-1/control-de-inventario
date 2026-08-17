@@ -1,0 +1,120 @@
+﻿<div class="top-row ps-3 navbar navbar-dark">
+    <div class="container-fluid brand-lockup">
+        <a class="brand-mark" href="">A</a>
+        <a class="navbar-brand" href="">
+            Agoyán
+            <span class="brand-subtitle">Control de cocina</span>
+        </a>
+    </div>
+</div>
+
+<input type="checkbox" title="Navigation menu" class="navbar-toggler" />
+
+<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
+    <nav class="nav flex-column">
+        <div class="nav-item px-3 mt-3">
+            <span class="text-uppercase text-muted small px-1">Menú</span>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="menu/categorias">
+                <span class="bi bi-tags-fill-nav-menu" aria-hidden="true"></span> Categorías de plato
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="menu/platos">
+                <span class="bi bi-card-list-nav-menu" aria-hidden="true"></span> Platos
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="menu/turnos">
+                <span class="bi bi-clock-fill-nav-menu" aria-hidden="true"></span> Turnos
+            </NavLink>
+        </div>
+
+        <div class="nav-item px-3 mt-3">
+            <span class="text-uppercase text-muted small px-1">Ventas</span>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
+                <span class="bi bi-grid-3x3-gap-fill-nav-menu" aria-hidden="true"></span> Mapa de mesas
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="ventas/cocina">
+                <span class="bi bi-fire-nav-menu" aria-hidden="true"></span> Cocina en vivo
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="ventas/pedidos">
+                <span class="bi bi-receipt-nav-menu" aria-hidden="true"></span> Pedidos (llevar/delivery)
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="ventas/mesas">
+                <span class="bi bi-list-nav-menu" aria-hidden="true"></span> Administrar mesas
+            </NavLink>
+        </div>
+
+        <div class="nav-item px-3 mt-3">
+            <span class="text-uppercase text-muted small px-1">Insumos y stock</span>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="insumos/productos">
+                <span class="bi bi-box-seam-nav-menu" aria-hidden="true"></span> Insumos
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="insumos/stock">
+                <span class="bi bi-clipboard-data-nav-menu" aria-hidden="true"></span> Stock de producción
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="insumos/ubicaciones">
+                <span class="bi bi-geo-alt-fill-nav-menu" aria-hidden="true"></span> Ubicaciones
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="insumos/categorias">
+                <span class="bi bi-tags-fill-nav-menu" aria-hidden="true"></span> Categorías de insumo
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="insumos/unidades">
+                <span class="bi bi-rulers-nav-menu" aria-hidden="true"></span> Unidades de medida
+            </NavLink>
+        </div>
+
+        <div class="nav-item px-3 mt-3">
+            <span class="text-uppercase text-muted small px-1">Compras</span>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="compras" Match="NavLinkMatch.All">
+                <span class="bi bi-receipt-nav-menu" aria-hidden="true"></span> Compras
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="compras/proveedores">
+                <span class="bi bi-people-fill-nav-menu" aria-hidden="true"></span> Proveedores
+            </NavLink>
+        </div>
+
+        <div class="nav-item px-3 mt-3">
+            <span class="text-uppercase text-muted small px-1">Finanzas</span>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="finanzas">
+                <span class="bi bi-graph-up-nav-menu" aria-hidden="true"></span> Dashboard financiero
+            </NavLink>
+        </div>
+
+        <div class="nav-item px-3 mt-3">
+            <span class="text-uppercase text-muted small px-1">Administración</span>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="admin/usuarios">
+                <span class="bi bi-people-fill-nav-menu" aria-hidden="true"></span> Usuarios
+            </NavLink>
+        </div>
+    </nav>
+</div>
+

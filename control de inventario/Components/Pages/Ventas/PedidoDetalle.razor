@@ -1,0 +1,551 @@
+@page "/ventas/pedidos/{Id:int}"
+@rendermode InteractiveServer
+@using control_de_inventario.Data
+@using control_de_inventario.Data.Entities
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<ControlInventarioContext> DbFactory
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject SesionService Sesion
+
+<PageTitle>Pedido #@Id</PageTitle>
+
+@if (cargando)
+{
+    <p><em>Cargando...</em></p>
+}
+else if (pedido is null)
+{
+    <div class="alert alert-danger">El pedido solicitado no existe.</div>
+}
+else
+{
+    @if (Sesion.UsuarioActivoId is null)
+    {
+        <div class="alert alert-warning">Elige quién eres arriba, junto a la fecha — así no hay que preguntarlo en cada acción.</div>
+    }
+    @if (mensajeError is not null)
+    {
+        <div class="alert alert-danger">@mensajeError</div>
+    }
+    @if (mensajeOk is not null)
+    {
+        <div class="alert alert-success">@mensajeOk</div>
+    }
+
+    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+        <div>
+            <h1 class="mb-1">Pedido #@pedido.IdPedido</h1>
+            <p class="text-muted mb-0">
+                @pedido.IdTurnoNavigation.Nombre ·
+                @(pedido.IdMesaNavigation is not null ? $"Mesa {pedido.IdMesaNavigation.Numero}" : "Para llevar") ·
+                @pedido.IdMeseroNavigation.NombreCompleto ·
+                @pedido.NumComensales comensal(es)
+            </p>
+        </div>
+        <span class="badge fs-6 @EstadoBadge(pedido.Estado)">@EstadoLabel(pedido.Estado)</span>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mb-4">
+        @if (pedido.DetallePedidos.Any(d => d.EstadoItem != "anulado"))
+        {
+            <a class="btn btn-primary" href="@($"/ventas/pedidos/{Id}/recibo")" target="_blank">🖨️ Imprimir recibo</a>
+        }
+        @if (pedido.Estado is "abierto" or "en_preparacion" or "servido")
+        {
+            <button type="button" class="btn btn-link btn-sm text-danger ms-auto" @onclick="AnularPedido">Anular pedido completo</button>
+        }
+    </div>
+
+    @if (pedido.Estado is not ("pagado" or "anulado"))
+    {
+        <h5 class="mb-2">Toca para agregar</h5>
+        <div class="d-flex flex-wrap gap-2 mb-4">
+            @foreach (var p in platos)
+            {
+                <button type="button" class="btn btn-outline-primary plato-btn" @onclick="() => AgregarRapido(p.IdPlato)">
+                    <span class="d-block fw-bold">@p.Nombre</span>
+                    <span class="d-block small">@p.PrecioVenta.ToString("C2")</span>
+                </button>
+            }
+        </div>
+    }
+
+    <div class="vstack gap-2 mb-4">
+        @foreach (var item in pedido.DetallePedidos.Where(d => d.EstadoItem != "anulado").OrderBy(d => d.IdDetallePedido))
+        {
+            <div class="card item-card">
+                <div class="card-body py-2 px-3">
+                    <div class="d-flex justify-content-between align-items-start gap-2">
+                        <div>
+                            <div class="fw-bold">
+                                @item.IdPlatoNavigation.Nombre
+                                @if (item.EstadoItem == "pendiente")
+                                {
+                                    <span class="qty-controls ms-1">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" @onclick="() => CambiarCantidad(item.IdDetallePedido, -1)">−</button>
+                                        <span class="mx-1">@item.Cantidad.ToString("0.##")</span>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" @onclick="() => CambiarCantidad(item.IdDetallePedido, 1)">+</button>
+                                    </span>
+                                }
+                                else
+                                {
+                                    <text> × @item.Cantidad.ToString("0.##")</text>
+                                }
+                            </div>
+                            <div class="text-muted small">
+                                @item.PrecioUnitario.ToString("C2") c/u · <span class="fw-semibold">@item.Subtotal.ToString("C2")</span>
+                                @if (item.IdUsuarioPreparaNavigation is not null)
+                                {
+                                    <text> · preparó @item.IdUsuarioPreparaNavigation.NombreCompleto</text>
+                                }
+                            </div>
+                        </div>
+                        <span class="badge @ItemBadge(item.EstadoItem)">@ItemEstadoLabel(item.EstadoItem)</span>
+                    </div>
+
+                    <div class="mt-2">
+                        @if (pedido.Estado is "pagado" or "anulado")
+                        {
+                            <span class="text-muted small">Cuenta cerrada</span>
+                        }
+                        else if (anulandoId == item.IdDetallePedido)
+                        {
+                            <div class="d-flex flex-wrap gap-2">
+                                <input class="form-control form-control-sm" style="max-width:220px" placeholder="Motivo de la anulación" @bind="motivoAnulacion" />
+                                <button class="btn btn-sm btn-danger" @onclick="ConfirmarAnulacion">Confirmar anulación</button>
+                                <button class="btn btn-sm btn-outline-secondary" @onclick="() => anulandoId = null">Cancelar</button>
+                            </div>
+                        }
+                        else if (item.EstadoItem == "pendiente")
+                        {
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                                <button class="btn btn-sm btn-success" @onclick="() => MarcarPreparado(item.IdDetallePedido)">✅ Marcar preparado</button>
+                                <button type="button" class="btn btn-sm btn-link text-danger p-0" @onclick="() => QuitarItem(item.IdDetallePedido)">Quitar</button>
+                            </div>
+                        }
+                        else if (item.EstadoItem == "preparado")
+                        {
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                                <button class="btn btn-sm btn-info" @onclick="() => MarcarEntregado(item.IdDetallePedido)">🍽️ Marcar entregado</button>
+                                <button type="button" class="btn btn-sm btn-link text-danger p-0" @onclick="() => IniciarAnulacion(item.IdDetallePedido)">Anular</button>
+                            </div>
+                        }
+                        else if (item.EstadoItem == "entregado")
+                        {
+                            <button type="button" class="btn btn-sm btn-link text-danger p-0" @onclick="() => IniciarAnulacion(item.IdDetallePedido)">Anular</button>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+        @if (!pedido.DetallePedidos.Any(d => d.EstadoItem != "anulado"))
+        {
+            <p class="text-muted">Todavía no hay platos — tócalos arriba para agregarlos.</p>
+        }
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center border-top pt-3 mb-4">
+        <span class="fs-5">Total</span>
+        <span class="fs-4 fw-bold">@Total.ToString("C2")</span>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <h5 class="card-title h6">Cliente <span class="text-muted small fw-normal">(opcional — sale en el recibo)</span></h5>
+            <div class="row g-2 align-items-end">
+                <div class="col-sm-6 col-md-4">
+                    <input class="form-control" placeholder="Consumidor final" @bind="clienteNombre" />
+                </div>
+                <div class="col-sm-6 col-md-3">
+                    <input class="form-control" placeholder="Cédula / RUC · 9999999999999" @bind="clienteIdentificacion" />
+                </div>
+                <div class="col-6 col-md-2">
+                    <button type="button" class="btn btn-outline-secondary w-100" @onclick="GuardarDatosCliente">Guardar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <h5 class="card-title">Pagos</h5>
+
+            @if (pedido.Pagos.Count > 0)
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm mb-3">
+                        <thead><tr><th>Método</th><th class="text-end">Monto</th><th>Cajero</th><th>Fecha</th></tr></thead>
+                        <tbody>
+                            @foreach (var pago in pedido.Pagos)
+                            {
+                                <tr>
+                                    <td class="text-capitalize">@pago.MetodoPago</td>
+                                    <td class="text-end">@pago.Monto.ToString("C2")</td>
+                                    <td>@pago.IdUsuarioCajeroNavigation.NombreCompleto</td>
+                                    <td>@pago.FechaPago.ToString("dd/MM HH:mm")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            <p class="fs-5"><strong>Saldo pendiente: @SaldoPendiente.ToString("C2")</strong></p>
+
+            @if (pedido.Estado != "pagado" && pedido.Estado != "anulado" && SaldoPendiente > 0)
+            {
+                <div class="d-flex flex-wrap gap-2 mb-2">
+                    @foreach (var m in new[] { "efectivo", "tarjeta", "transferencia", "app" })
+                    {
+                        <button type="button" class="btn @(metodoPago == m ? "btn-primary" : "btn-outline-secondary") btn-sm text-capitalize" @onclick="() => metodoPago = m">@m</button>
+                    }
+                </div>
+                <div class="row g-2 align-items-end">
+                    <div class="col-6 col-md-4">
+                        <label class="form-label">Monto</label>
+                        <input type="number" class="form-control" step="0.01" @bind="montoPago" />
+                    </div>
+                    <div class="col-6 col-md-4">
+                        <button class="btn btn-success btn-lg w-100" @onclick="Cobrar">💵 Cobrar @montoPago.ToString("C2")</button>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+
+    <a class="btn btn-outline-secondary mt-3" href="/ventas/pedidos">← Volver a pedidos</a>
+}
+
+<style>
+    .item-card { border-color: var(--bs-border-color); }
+    .plato-btn { min-width: 130px; text-align: left; line-height: 1.3; }
+    .qty-controls .btn { line-height: 1; }
+</style>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private bool cargando = true;
+    private Pedido? pedido;
+    private List<Plato> platos = new();
+
+    private string? mensajeError;
+    private string? mensajeOk;
+
+    private int? anulandoId;
+    private string motivoAnulacion = "";
+    private string? clienteNombre;
+    private string? clienteIdentificacion;
+    private bool datosClienteCargados;
+
+    private string metodoPago = "efectivo";
+    private decimal montoPago;
+
+    private decimal Total => pedido!.DetallePedidos.Where(d => d.EstadoItem != "anulado").Sum(d => d.Subtotal);
+    private decimal SaldoPendiente => Total - pedido!.Pagos.Sum(p => p.Monto);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        platos = await db.Platos.Where(p => p.Activo).OrderBy(p => p.Nombre).ToListAsync();
+        await CargarPedidoAsync();
+        cargando = false;
+    }
+
+    // solo recarga el pedido — platos no cambian mientras se atiende la mesa,
+    // así que no hace falta volver a pedirlos cada vez que se toca un botón
+    private async Task CargarPedidoAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        pedido = await db.Pedidos
+            .Include(p => p.IdTurnoNavigation)
+            .Include(p => p.IdMesaNavigation)
+            .Include(p => p.IdMeseroNavigation)
+            .Include(p => p.DetallePedidos).ThenInclude(d => d.IdPlatoNavigation)
+            .Include(p => p.DetallePedidos).ThenInclude(d => d.IdUsuarioPreparaNavigation)
+            .Include(p => p.Pagos).ThenInclude(pg => pg.IdUsuarioCajeroNavigation)
+            .FirstOrDefaultAsync(p => p.IdPedido == Id);
+
+        montoPago = pedido is not null ? SaldoPendiente : 0;
+
+        if (pedido is not null && !datosClienteCargados)
+        {
+            clienteNombre = pedido.ClienteNombre;
+            clienteIdentificacion = pedido.ClienteIdentificacion;
+            datosClienteCargados = true;
+        }
+    }
+
+    // un toque = agrega 1, o suma 1 a la línea pendiente que ya exista para ese plato
+    private async Task AgregarRapido(int idPlato)
+    {
+        mensajeError = null;
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        var existente = await db.DetallePedidos.FirstOrDefaultAsync(d =>
+            d.IdPedido == Id && d.IdPlato == idPlato && d.EstadoItem == "pendiente");
+
+        if (existente is not null)
+        {
+            existente.Cantidad += 1;
+            existente.Subtotal = existente.Cantidad * existente.PrecioUnitario;
+        }
+        else
+        {
+            var plato = await db.Platos.FindAsync(idPlato);
+            if (plato is null) return;
+
+            db.DetallePedidos.Add(new DetallePedido
+            {
+                IdPedido = Id,
+                IdPlato = idPlato,
+                Cantidad = 1,
+                PrecioUnitario = plato.PrecioVenta,
+                Subtotal = plato.PrecioVenta,
+                EstadoItem = "pendiente",
+                FechaCreacion = DateTime.Now
+            });
+        }
+
+        await db.SaveChangesAsync();
+        await CargarPedidoAsync();
+    }
+
+    private async Task CambiarCantidad(int idDetalle, int delta)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var item = await db.DetallePedidos.FindAsync(idDetalle);
+        if (item is null || item.EstadoItem != "pendiente") return;
+
+        var nuevaCantidad = item.Cantidad + delta;
+        if (nuevaCantidad <= 0)
+        {
+            db.DetallePedidos.Remove(item);
+        }
+        else
+        {
+            item.Cantidad = nuevaCantidad;
+            item.Subtotal = nuevaCantidad * item.PrecioUnitario;
+        }
+        await db.SaveChangesAsync();
+        await CargarPedidoAsync();
+    }
+
+    private async Task QuitarItem(int idDetalle)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "¿Quitar este plato del pedido?")) return;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var item = await db.DetallePedidos.FindAsync(idDetalle);
+        if (item is not null && item.EstadoItem == "pendiente")
+        {
+            db.DetallePedidos.Remove(item);
+            await db.SaveChangesAsync();
+        }
+        await CargarPedidoAsync();
+    }
+
+    private async Task MarcarPreparado(int idDetalle)
+    {
+        mensajeError = null;
+        mensajeOk = null;
+
+        if (Sesion.UsuarioActivoId is null)
+        {
+            mensajeError = "Elige quién eres arriba, junto a la fecha.";
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var item = await db.DetallePedidos.FindAsync(idDetalle);
+        if (item is null) return;
+
+        item.EstadoItem = "preparado";
+        item.IdUsuarioPrepara = Sesion.UsuarioActivoId;
+
+        var ped = await db.Pedidos.FindAsync(Id);
+        if (ped is not null && ped.Estado == "abierto") ped.Estado = "en_preparacion";
+
+        await db.SaveChangesAsync();
+        await CargarPedidoAsync();
+    }
+
+    private async Task MarcarEntregado(int idDetalle)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var item = await db.DetallePedidos.FindAsync(idDetalle);
+        if (item is not null)
+        {
+            item.EstadoItem = "entregado";
+            await db.SaveChangesAsync();
+
+            // si ya se entregaron todos los platos, la mesa queda servida sola
+            var quedanPendientes = await db.DetallePedidos.AnyAsync(d =>
+                d.IdPedido == Id && d.EstadoItem != "anulado" && d.EstadoItem != "entregado");
+            if (!quedanPendientes)
+            {
+                var ped = await db.Pedidos.FindAsync(Id);
+                if (ped is not null && ped.Estado is "abierto" or "en_preparacion")
+                {
+                    ped.Estado = "servido";
+                    await db.SaveChangesAsync();
+                }
+            }
+        }
+        await CargarPedidoAsync();
+    }
+
+    private void IniciarAnulacion(int idDetalle)
+    {
+        anulandoId = idDetalle;
+        motivoAnulacion = "";
+    }
+
+    private async Task ConfirmarAnulacion()
+    {
+        if (anulandoId is null) return;
+
+        if (string.IsNullOrWhiteSpace(motivoAnulacion))
+        {
+            mensajeError = "Escribe el motivo de la anulación.";
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var item = await db.DetallePedidos.FindAsync(anulandoId.Value);
+        if (item is not null)
+        {
+            // Si ya estaba "preparado" o "entregado", el insumo ya se consumió y no se
+            // devuelve al stock — anular aquí solo lo saca de la cuenta, es una merma real.
+            item.EstadoItem = "anulado";
+            item.Observacion = (item.Observacion is null ? "" : item.Observacion + " — ") + $"Anulado: {motivoAnulacion.Trim()}";
+            await db.SaveChangesAsync();
+        }
+
+        anulandoId = null;
+        motivoAnulacion = "";
+        mensajeError = null;
+        await CargarPedidoAsync();
+    }
+
+    private async Task GuardarDatosCliente()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var ped = await db.Pedidos.FindAsync(Id);
+        if (ped is not null)
+        {
+            ped.ClienteNombre = string.IsNullOrWhiteSpace(clienteNombre) ? null : clienteNombre.Trim();
+            ped.ClienteIdentificacion = string.IsNullOrWhiteSpace(clienteIdentificacion) ? null : clienteIdentificacion.Trim();
+            await db.SaveChangesAsync();
+            mensajeOk = "Datos del cliente guardados.";
+        }
+    }
+
+    private async Task AnularPedido()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "¿Seguro que quieres anular todo el pedido? Esta acción no se puede deshacer.")) return;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var ped = await db.Pedidos.FindAsync(Id);
+        if (ped is not null)
+        {
+            ped.Estado = "anulado";
+            if (ped.IdMesa is int idMesa)
+            {
+                var mesa = await db.Mesas.FindAsync(idMesa);
+                if (mesa is not null) mesa.Estado = "libre";
+            }
+            await db.SaveChangesAsync();
+        }
+        await CargarPedidoAsync();
+    }
+
+    private async Task Cobrar()
+    {
+        mensajeError = null;
+        mensajeOk = null;
+
+        if (Sesion.UsuarioActivoId is null)
+        {
+            mensajeError = "Elige quién eres arriba, junto a la fecha.";
+            return;
+        }
+        if (montoPago <= 0)
+        {
+            mensajeError = "Ingresa un monto válido.";
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        db.Pagos.Add(new Pago
+        {
+            IdPedido = Id,
+            MetodoPago = metodoPago,
+            Monto = montoPago,
+            FechaPago = DateTime.Now,
+            IdUsuarioCajero = Sesion.UsuarioActivoId.Value
+        });
+        await db.SaveChangesAsync();
+
+        var totalPagado = await db.Pagos.Where(p => p.IdPedido == Id).SumAsync(p => p.Monto);
+        var totalPedido = await db.DetallePedidos.Where(d => d.IdPedido == Id && d.EstadoItem != "anulado").SumAsync(d => d.Subtotal);
+
+        if (totalPagado >= totalPedido)
+        {
+            var ped = await db.Pedidos.FindAsync(Id);
+            if (ped is not null)
+            {
+                ped.Estado = "pagado";
+                if (ped.IdMesa is int idMesa)
+                {
+                    // la mesa no vuelve a "libre" sola — queda "sucia" hasta que alguien la limpie
+                    var mesa = await db.Mesas.FindAsync(idMesa);
+                    if (mesa is not null) mesa.Estado = "sucia";
+                }
+                await db.SaveChangesAsync();
+            }
+        }
+
+        mensajeOk = "Pago registrado.";
+        await CargarPedidoAsync();
+    }
+
+    private static string EstadoBadge(string estado) => estado switch
+    {
+        "abierto" => "text-bg-secondary",
+        "en_preparacion" => "text-bg-warning",
+        "servido" => "text-bg-info",
+        "pagado" => "text-bg-success",
+        "anulado" => "text-bg-danger",
+        _ => "text-bg-secondary"
+    };
+
+    private static string EstadoLabel(string estado) => estado switch
+    {
+        "abierto" => "Abierto",
+        "en_preparacion" => "En preparación",
+        "servido" => "Servido",
+        "pagado" => "Pagado",
+        "anulado" => "Anulado",
+        _ => estado
+    };
+
+    private static string ItemBadge(string estado) => estado switch
+    {
+        "pendiente" => "text-bg-secondary",
+        "en_preparacion" => "text-bg-warning",
+        "preparado" => "text-bg-info",
+        "entregado" => "text-bg-success",
+        _ => "text-bg-secondary"
+    };
+
+    private static string ItemEstadoLabel(string estado) => estado switch
+    {
+        "pendiente" => "Pendiente",
+        "en_preparacion" => "En preparación",
+        "preparado" => "Preparado",
+        "entregado" => "Entregado",
+        _ => estado
+    };
+}

@@ -1,0 +1,146 @@
+@page "/ventas/pedidos/{Id:int}/recibo"
+@layout PrintLayout
+@rendermode InteractiveServer
+@using control_de_inventario.Components.Layout
+@using control_de_inventario.Data
+@using control_de_inventario.Data.Entities
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<ControlInventarioContext> DbFactory
+@inject IJSRuntime JS
+
+<PageTitle>Recibo - Pedido #@Id</PageTitle>
+
+<style>
+    html, body { background: #ececec; margin: 0; }
+
+    .toolbar { max-width: 76mm; margin: 12px auto 0; display: flex; gap: 8px; }
+    .toolbar button, .toolbar a {
+        font-family: system-ui, sans-serif; font-size: 13px; padding: 8px 14px;
+        border-radius: 6px; border: 1px solid #233460; background: #233460; color: #fff; text-decoration: none; cursor: pointer;
+    }
+    .toolbar a { background: #fff; color: #233460; }
+
+    .ticket {
+        width: 76mm;
+        margin: 14px auto 40px;
+        background: #fff;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+        padding: 4mm;
+        font-family: 'Courier New', Consolas, monospace;
+        font-size: 11.5px;
+        line-height: 1.45;
+        color: #000;
+    }
+    .center { text-align: center; }
+    .bold { font-weight: 700; }
+    .big { font-size: 14px; }
+    .hr { border-top: 1px dashed #000; margin: 6px 0; }
+    .row { display: flex; justify-content: space-between; gap: 6px; }
+    table.items { width: 100%; border-collapse: collapse; margin: 4px 0; }
+    table.items th { text-align: left; font-size: 10px; border-bottom: 1px solid #000; padding-bottom: 2px; }
+    table.items td { vertical-align: top; padding: 2px 0; }
+    table.items td.num { text-align: right; white-space: nowrap; }
+    .disclaimer { font-size: 9.5px; margin-top: 6px; }
+
+    @@media print {
+        @@page { size: 80mm auto; margin: 0; }
+        html, body { background: #fff; }
+        .toolbar { display: none !important; }
+        .ticket { box-shadow: none; margin: 0 auto; width: 76mm; }
+    }
+</style>
+
+@if (cargando)
+{
+    <p class="center">Cargando...</p>
+}
+else if (pedido is null)
+{
+    <p class="center">El pedido solicitado no existe.</p>
+}
+else
+{
+    <div class="toolbar">
+        <button @onclick="Imprimir">🖨️ Imprimir</button>
+        <a href="@($"/ventas/pedidos/{Id}")">← Volver al pedido</a>
+    </div>
+
+    <div class="ticket" id="ticket">
+        <div class="center bold big">HOSTERÍA AGOYÁN</div>
+        <div class="center">Restaurante</div>
+        <div class="hr"></div>
+
+        <div class="center bold">NOTA DE VENTA</div>
+        <div class="center">N.º @pedido.IdPedido.ToString("000000")</div>
+        <div class="hr"></div>
+
+        <div class="row"><span>Fecha:</span><span>@pedido.FechaHora.ToString("dd/MM/yyyy HH:mm")</span></div>
+        <div class="row"><span>Turno:</span><span>@pedido.IdTurnoNavigation.Nombre</span></div>
+        <div class="row"><span>Mesa:</span><span>@(pedido.IdMesaNavigation is not null ? "Mesa " + pedido.IdMesaNavigation.Numero : pedido.TipoServicio)</span></div>
+        <div class="row"><span>Atendió:</span><span>@pedido.IdMeseroNavigation.NombreCompleto</span></div>
+
+        <div class="hr"></div>
+        <div class="row"><span>Cliente:</span><span>@(string.IsNullOrWhiteSpace(pedido.ClienteNombre) ? "CONSUMIDOR FINAL" : pedido.ClienteNombre)</span></div>
+        <div class="row"><span>Id/RUC:</span><span>@(string.IsNullOrWhiteSpace(pedido.ClienteIdentificacion) ? "9999999999999" : pedido.ClienteIdentificacion)</span></div>
+        <div class="hr"></div>
+
+        <table class="items">
+            <thead>
+                <tr><th>Cant</th><th>Descripción</th><th class="num">Total</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var item in pedido.DetallePedidos.Where(d => d.EstadoItem != "anulado"))
+                {
+                    <tr>
+                        <td>@item.Cantidad.ToString("0.##")</td>
+                        <td>@item.IdPlatoNavigation.Nombre<br /><span style="font-size:9.5px">@item.PrecioUnitario.ToString("C2") c/u</span></td>
+                        <td class="num">@item.Subtotal.ToString("C2")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <div class="hr"></div>
+        <div class="row big bold"><span>TOTAL</span><span>@Total.ToString("C2")</span></div>
+        <div class="hr"></div>
+
+        @if (pedido.Pagos.Count > 0)
+        {
+            @foreach (var pago in pedido.Pagos)
+            {
+                <div class="row"><span>Pago (@pago.MetodoPago):</span><span>@pago.Monto.ToString("C2")</span></div>
+            }
+            <div class="hr"></div>
+        }
+
+        <p class="disclaimer center">
+            Este documento es una nota de venta interna y no tiene validez tributaria como factura.
+        </p>
+        <p class="center bold" style="margin-top:6px;">¡Gracias por su visita!</p>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private bool cargando = true;
+    private Pedido? pedido;
+
+    private decimal Total => pedido!.DetallePedidos.Where(d => d.EstadoItem != "anulado").Sum(d => d.Subtotal);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        pedido = await db.Pedidos
+            .Include(p => p.IdTurnoNavigation)
+            .Include(p => p.IdMesaNavigation)
+            .Include(p => p.IdMeseroNavigation)
+            .Include(p => p.DetallePedidos).ThenInclude(d => d.IdPlatoNavigation)
+            .Include(p => p.Pagos)
+            .FirstOrDefaultAsync(p => p.IdPedido == Id);
+
+        cargando = false;
+    }
+
+    private async Task Imprimir() => await JS.InvokeVoidAsync("print");
+}

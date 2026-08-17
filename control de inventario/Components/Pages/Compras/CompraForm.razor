@@ -1,0 +1,441 @@
+@page "/compras/nueva"
+@page "/compras/{Id:int}"
+@rendermode InteractiveServer
+@using control_de_inventario.Data
+@using control_de_inventario.Data.Entities
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<ControlInventarioContext> DbFactory
+@inject NavigationManager Nav
+@inject SesionService Sesion
+
+<PageTitle>@(Id is null ? "Nueva compra" : $"Compra #{Id}")</PageTitle>
+
+@if (cargando)
+{
+    <p><em>Cargando...</em></p>
+}
+else if (Id is not null && compra is null)
+{
+    <div class="alert alert-danger">La compra solicitada no existe.</div>
+}
+else
+{
+    @if (mensajeError is not null)
+    {
+        <div class="alert alert-danger">@mensajeError</div>
+    }
+    @if (mensajeOk is not null)
+    {
+        <div class="alert alert-success">@mensajeOk</div>
+    }
+
+    @if (Id is null)
+    {
+        <h1>Nueva compra</h1>
+
+        @if (proveedores.Count == 0 || productos.Count == 0)
+        {
+            <div class="alert alert-warning">
+                Necesitas al menos un <a href="/compras/proveedores">proveedor</a> y un <a href="/insumos/productos">insumo</a> para registrar una compra.
+            </div>
+        }
+        else
+        {
+            @if (Sesion.UsuarioActivoId is null)
+            {
+                <div class="alert alert-warning">Elige quién eres arriba, junto a la fecha, antes de registrar la compra.</div>
+            }
+            <div class="card mb-4">
+                <div class="card-body">
+                    <div class="row g-2">
+                        <div class="col-md-5">
+                            <label class="form-label">Proveedor</label>
+                            <select class="form-select" @bind="nuevoIdProveedor">
+                                <option value="0">-- Selecciona --</option>
+                                @foreach (var p in proveedores)
+                                {
+                                    <option value="@p.IdProveedor">@p.RazonSocial</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">N.º de factura</label>
+                            <input class="form-control" @bind="nuevoNumeroFactura" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Fecha</label>
+                            <input type="date" class="form-control" @bind="nuevaFecha" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card mb-4">
+                <div class="card-body">
+                    <h5 class="card-title">Insumos a pedir</h5>
+
+                    @if (lineas.Count > 0)
+                    {
+<div class="table-responsive">
+                        <table class="table table-sm mb-3">
+                            <thead><tr><th>Insumo</th><th class="text-end">Cantidad</th><th class="text-end">Costo unit.</th><th class="text-end">Subtotal</th><th></th></tr></thead>
+                            <tbody>
+                                @foreach (var l in lineas)
+                                {
+                                    <tr>
+                                        <td>@l.ProductoNombre</td>
+                                        <td class="text-end">@l.Cantidad</td>
+                                        <td class="text-end">@l.CostoUnitario.ToString("C2")</td>
+                                        <td class="text-end">@((l.Cantidad * l.CostoUnitario).ToString("C2"))</td>
+                                        <td class="text-end"><button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => lineas.Remove(l)">Quitar</button></td>
+                                    </tr>
+                                }
+                            </tbody>
+                            <tfoot>
+                                <tr>
+                                    <td colspan="3" class="text-end fw-bold">Total</td>
+                                    <td class="text-end fw-bold">@lineas.Sum(x => x.Cantidad * x.CostoUnitario).ToString("C2")</td>
+                                    <td></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+</div>
+                    }
+
+                    <div class="row g-2 align-items-end">
+                        <div class="col-md-4">
+                            <label class="form-label">Insumo</label>
+                            <select class="form-select" @bind="nuevoIdProducto">
+                                <option value="0">-- Selecciona --</option>
+                                @foreach (var p in productos.Where(p => lineas.All(l => l.IdProducto != p.IdProducto)))
+                                {
+                                    <option value="@p.IdProducto">@p.Nombre</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label">Cantidad</label>
+                            <input type="number" class="form-control" @bind="nuevaCantidad" />
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label">Costo unit.</label>
+                            <input type="number" step="0.01" class="form-control" @bind="nuevoCosto" />
+                        </div>
+                        <div class="col-md-2">
+                            <button type="button" class="btn btn-outline-primary" @onclick="AgregarLinea">+ Agregar</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <button class="btn btn-primary" @onclick="GuardarCompra">Guardar compra</button>
+            <a class="btn btn-outline-secondary ms-2" href="/compras">Cancelar</a>
+        }
+    }
+    else if (compra is not null)
+    {
+        <div class="d-flex justify-content-between align-items-start mb-3">
+            <div>
+                <h1>Compra #@compra.IdCompra</h1>
+                <p class="text-muted mb-0">@compra.IdProveedorNavigation.RazonSocial · Factura @compra.NumeroFactura · @compra.FechaCompra.ToString("dd/MM/yyyy")</p>
+            </div>
+            <span class="badge fs-6 @EstadoBadge(compra.Estado)">@compra.Estado</span>
+        </div>
+
+<div class="table-responsive">
+        <table class="table table-sm mb-4">
+            <thead><tr><th>Insumo</th><th class="text-end">Pedido</th><th class="text-end">Costo unit.</th><th class="text-end">Subtotal</th><th class="text-end">Recibido</th></tr></thead>
+            <tbody>
+                @foreach (var d in compra.DetalleCompras)
+                {
+                    <tr>
+                        <td>@d.IdProductoNavigation.Nombre</td>
+                        <td class="text-end">@d.CantidadPedida</td>
+                        <td class="text-end">@d.CostoUnitario.ToString("C2")</td>
+                        <td class="text-end">@d.Subtotal.ToString("C2")</td>
+                        <td class="text-end">
+                            @if (compra.Estado == "pendiente")
+                            {
+                                <input type="number" class="form-control form-control-sm text-end" style="max-width:100px;display:inline-block"
+                                       value="@cantidadesRecibidas[d.IdDetalleCompra]"
+                                       @onchange="@(e => cantidadesRecibidas[d.IdDetalleCompra] = decimal.TryParse(e.Value?.ToString(), out var v) ? v : 0)" />
+                            }
+                            else
+                            {
+                                @d.CantidadRecibida
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr>
+                    <td colspan="3" class="text-end fw-bold">Total</td>
+                    <td class="text-end fw-bold" colspan="2">@compra.Total.ToString("C2")</td>
+                </tr>
+            </tfoot>
+        </table>
+</div>
+
+        @if (compra.Estado == "pendiente")
+        {
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">Recibir mercadería</h5>
+                    <p class="text-muted small">Al confirmar: se crea un lote por insumo, se suma al stock de la ubicación elegida, y se registra el gasto automáticamente.</p>
+                    @if (Sesion.UsuarioActivoId is null)
+                    {
+                        <div class="alert alert-warning">Elige quién eres arriba, junto a la fecha, antes de recibir la mercadería.</div>
+                    }
+                    <div class="row g-2 align-items-end">
+                        <div class="col-md-6">
+                            <label class="form-label">Ubicación de recepción</label>
+                            <select class="form-select" @bind="idUbicacionRecepcion">
+                                <option value="0">-- Selecciona --</option>
+                                @foreach (var u in ubicaciones)
+                                {
+                                    <option value="@u.IdUbicacion">@u.Nombre</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-6 d-flex gap-2">
+                            <button class="btn btn-success" @onclick="ConfirmarRecepcion">Confirmar recepción</button>
+                            <button class="btn btn-outline-danger" @onclick="CancelarCompra">Cancelar compra</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+        else if (compra.Estado == "recibido")
+        {
+            <div class="alert alert-success">
+                Mercadería recibida — el stock ya quedó actualizado y el gasto se registró solo. Puedes verlo en <a href="/insumos/stock">Stock de producción</a>.
+            </div>
+        }
+
+        <a class="btn btn-outline-secondary mt-3" href="/compras">Volver a compras</a>
+    }
+}
+
+@code {
+    [Parameter] public int? Id { get; set; }
+
+    private bool cargando = true;
+    private string? mensajeError;
+    private string? mensajeOk;
+
+    private List<Proveedor> proveedores = new();
+    private List<Producto> productos = new();
+    private List<UbicacionesAlmacenamiento> ubicaciones = new();
+    private Compra? compra;
+
+    // --- nueva compra ---
+    private int nuevoIdProveedor;
+    private string nuevoNumeroFactura = "";
+    private DateTime nuevaFecha = DateTime.Today;
+    private List<LineaCompra> lineas = new();
+    private int nuevoIdProducto;
+    private decimal nuevaCantidad = 1;
+    private decimal nuevoCosto;
+
+    // --- recepción ---
+    private int idUbicacionRecepcion;
+    private Dictionary<int, decimal> cantidadesRecibidas = new();
+
+    protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        proveedores = await db.Proveedores.Where(p => p.Activo).OrderBy(p => p.RazonSocial).ToListAsync();
+        productos = await db.Productos.Where(p => p.Activo).OrderBy(p => p.Nombre).ToListAsync();
+        ubicaciones = await db.UbicacionesAlmacenamientos.Where(u => u.Activo).OrderBy(u => u.Nombre).ToListAsync();
+
+        if (Id is not null)
+        {
+            compra = await db.Compras
+                .Include(c => c.IdProveedorNavigation)
+                .Include(c => c.DetalleCompras).ThenInclude(d => d.IdProductoNavigation)
+                .FirstOrDefaultAsync(c => c.IdCompra == Id.Value);
+
+            if (compra is not null)
+            {
+                cantidadesRecibidas = compra.DetalleCompras.ToDictionary(d => d.IdDetalleCompra, d => d.CantidadPedida);
+            }
+        }
+
+        cargando = false;
+    }
+
+    private void AgregarLinea()
+    {
+        if (nuevoIdProducto == 0 || nuevaCantidad <= 0 || nuevoCosto <= 0) return;
+
+        var producto = productos.First(p => p.IdProducto == nuevoIdProducto);
+        lineas.Add(new LineaCompra { IdProducto = producto.IdProducto, ProductoNombre = producto.Nombre, Cantidad = nuevaCantidad, CostoUnitario = nuevoCosto });
+
+        nuevoIdProducto = 0;
+        nuevaCantidad = 1;
+        nuevoCosto = 0;
+    }
+
+    private async Task GuardarCompra()
+    {
+        mensajeError = null;
+
+        if (Sesion.UsuarioActivoId is null)
+        {
+            mensajeError = "Elige quién eres arriba, junto a la fecha.";
+            return;
+        }
+        if (nuevoIdProveedor == 0)
+        {
+            mensajeError = "Selecciona el proveedor.";
+            return;
+        }
+        if (lineas.Count == 0)
+        {
+            mensajeError = "Agrega al menos un insumo.";
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var subtotal = lineas.Sum(l => l.Cantidad * l.CostoUnitario);
+
+        var nuevaCompra = new Compra
+        {
+            IdProveedor = nuevoIdProveedor,
+            NumeroFactura = string.IsNullOrWhiteSpace(nuevoNumeroFactura) ? null : nuevoNumeroFactura.Trim(),
+            FechaCompra = DateOnly.FromDateTime(nuevaFecha),
+            Subtotal = subtotal,
+            Impuestos = 0,
+            Total = subtotal,
+            Estado = "pendiente",
+            IdUsuarioRegistro = Sesion.UsuarioActivoId.Value
+        };
+
+        foreach (var l in lineas)
+        {
+            nuevaCompra.DetalleCompras.Add(new DetalleCompra
+            {
+                IdProducto = l.IdProducto,
+                CantidadPedida = l.Cantidad,
+                CantidadRecibida = 0,
+                CostoUnitario = l.CostoUnitario,
+                Subtotal = l.Cantidad * l.CostoUnitario
+            });
+        }
+
+        db.Compras.Add(nuevaCompra);
+        await db.SaveChangesAsync();
+
+        Nav.NavigateTo($"/compras/{nuevaCompra.IdCompra}");
+    }
+
+    private async Task ConfirmarRecepcion()
+    {
+        mensajeError = null;
+        mensajeOk = null;
+
+        if (Sesion.UsuarioActivoId is null)
+        {
+            mensajeError = "Elige quién eres arriba, junto a la fecha.";
+            return;
+        }
+        if (idUbicacionRecepcion == 0)
+        {
+            mensajeError = "Selecciona la ubicación de recepción.";
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var c = await db.Compras.Include(x => x.DetalleCompras).FirstOrDefaultAsync(x => x.IdCompra == Id!.Value);
+        if (c is null || c.Estado != "pendiente") { mensajeError = "Esta compra ya no está pendiente."; return; }
+
+        foreach (var detalle in c.DetalleCompras)
+        {
+            var cantidad = cantidadesRecibidas.TryGetValue(detalle.IdDetalleCompra, out var v) ? v : 0;
+            if (cantidad <= 0) continue;
+
+            var lote = new Lote
+            {
+                IdProducto = detalle.IdProducto,
+                NumeroLote = c.NumeroFactura,
+                IdProveedor = c.IdProveedor,
+                FechaIngreso = DateTime.Now,
+                CantidadInicial = cantidad,
+                CantidadActual = cantidad,
+                CostoUnitario = detalle.CostoUnitario
+            };
+            db.Lotes.Add(lote);
+
+            detalle.CantidadRecibida = cantidad;
+            detalle.IdLoteGeneradoNavigation = lote;
+
+            var inventario = await db.InventarioUbicacions.FirstOrDefaultAsync(i =>
+                i.IdProducto == detalle.IdProducto && i.IdUbicacion == idUbicacionRecepcion && i.IdLote == null);
+
+            if (inventario is null)
+            {
+                inventario = new InventarioUbicacion
+                {
+                    IdProducto = detalle.IdProducto,
+                    IdUbicacion = idUbicacionRecepcion,
+                    CantidadActual = 0,
+                    FechaUltimaActualizacion = DateTime.Now
+                };
+                db.InventarioUbicacions.Add(inventario);
+            }
+            inventario.CantidadActual += cantidad;
+            inventario.FechaUltimaActualizacion = DateTime.Now;
+
+            db.MovimientosInventarios.Add(new MovimientosInventario
+            {
+                IdProducto = detalle.IdProducto,
+                IdUbicacionDestino = idUbicacionRecepcion,
+                TipoMovimiento = "entrada_compra",
+                Cantidad = cantidad,
+                CostoUnitario = detalle.CostoUnitario,
+                FechaMovimiento = DateTime.Now,
+                IdUsuarioResponsable = Sesion.UsuarioActivoId.Value,
+                IdReferencia = c.IdCompra,
+                Observacion = $"Recepción de compra #{c.IdCompra}"
+            });
+        }
+
+        c.Estado = "recibido";
+        await db.SaveChangesAsync();
+
+        mensajeOk = "Mercadería recibida: stock actualizado y gasto registrado automáticamente.";
+        await CargarAsync();
+    }
+
+    private async Task CancelarCompra()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var c = await db.Compras.FindAsync(Id!.Value);
+        if (c is not null && c.Estado == "pendiente")
+        {
+            c.Estado = "cancelado";
+            await db.SaveChangesAsync();
+        }
+        await CargarAsync();
+    }
+
+    private static string EstadoBadge(string estado) => estado switch
+    {
+        "pendiente" => "text-bg-warning",
+        "recibido" => "text-bg-success",
+        "parcial" => "text-bg-info",
+        "cancelado" => "text-bg-danger",
+        _ => "text-bg-secondary"
+    };
+
+    private class LineaCompra
+    {
+        public int IdProducto { get; set; }
+        public string ProductoNombre { get; set; } = string.Empty;
+        public decimal Cantidad { get; set; }
+        public decimal CostoUnitario { get; set; }
+    }
+}

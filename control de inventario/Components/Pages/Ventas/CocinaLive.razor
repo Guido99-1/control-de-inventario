@@ -1,0 +1,130 @@
+@page "/ventas/cocina"
+@rendermode InteractiveServer
+@implements IDisposable
+@using control_de_inventario.Data
+@using control_de_inventario.Data.Entities
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<ControlInventarioContext> DbFactory
+@inject SesionService Sesion
+
+<PageTitle>Cocina en vivo</PageTitle>
+
+<div class="mb-3">
+    <h1>Cocina en vivo</h1>
+    <p class="text-muted mb-0">Todos los platos pendientes de todas las mesas, en un solo lugar — se actualiza sola cada 10s.</p>
+</div>
+
+@if (Sesion.UsuarioActivoId is null)
+{
+    <div class="alert alert-warning">Elige quién eres arriba, junto a la fecha, para poder marcar platos como preparados.</div>
+}
+@if (mensajeError is not null)
+{
+    <div class="alert alert-danger">@mensajeError</div>
+}
+
+@if (items is null)
+{
+    <p><em>Cargando...</em></p>
+}
+else if (items.Count == 0)
+{
+    <div class="alert alert-success">No hay platos pendientes — cocina al día.</div>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var item in items)
+        {
+            <div class="col-md-4 col-sm-6">
+                <div class="card h-100 @TarjetaClase(item.FechaCreacion)">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between">
+                            <span class="fw-bold">@(item.Mesa ?? "Para llevar")</span>
+                            <span class="badge text-bg-dark">@item.Turno</span>
+                        </div>
+                        <div class="fs-5 mt-1">@item.Cantidad × @item.Plato</div>
+                        <div class="small text-muted">Pedido #@item.IdPedido · @MinutosTranscurridos(item.FechaCreacion) min</div>
+                        @if (!string.IsNullOrWhiteSpace(item.Observacion))
+                        {
+                            <div class="small fst-italic mt-1">"@item.Observacion"</div>
+                        }
+                        <button class="btn btn-success btn-sm mt-2 w-100" @onclick="() => MarcarPreparado(item.IdDetallePedido)">Marcar preparado</button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<ItemVm>? items;
+    private string? mensajeError;
+    private Timer? timer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarAsync();
+
+        timer = new Timer(async _ => await InvokeAsync(async () =>
+        {
+            await CargarAsync();
+            StateHasChanged();
+        }), null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
+    }
+
+    private async Task CargarAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        items = await db.DetallePedidos
+            .Where(d => d.EstadoItem == "pendiente" || d.EstadoItem == "en_preparacion")
+            .Include(d => d.IdPlatoNavigation)
+            .Include(d => d.IdPedidoNavigation).ThenInclude(p => p.IdMesaNavigation)
+            .Include(d => d.IdPedidoNavigation).ThenInclude(p => p.IdTurnoNavigation)
+            .Where(d => d.IdPedidoNavigation.Estado != "pagado" && d.IdPedidoNavigation.Estado != "anulado")
+            .OrderBy(d => d.FechaCreacion)
+            .Select(d => new ItemVm(
+                d.IdDetallePedido, d.IdPedido,
+                d.IdPedidoNavigation.IdMesaNavigation != null ? "Mesa " + d.IdPedidoNavigation.IdMesaNavigation.Numero : null,
+                d.IdPedidoNavigation.IdTurnoNavigation.Nombre,
+                d.IdPlatoNavigation.Nombre, d.Cantidad, d.Observacion, d.FechaCreacion))
+            .ToListAsync();
+    }
+
+    private async Task MarcarPreparado(int idDetalle)
+    {
+        mensajeError = null;
+        if (Sesion.UsuarioActivoId is null)
+        {
+            mensajeError = "Elige quién eres arriba, junto a la fecha.";
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var item = await db.DetallePedidos.FindAsync(idDetalle);
+        if (item is null) return;
+
+        item.EstadoItem = "preparado";
+        item.IdUsuarioPrepara = Sesion.UsuarioActivoId;
+
+        var ped = await db.Pedidos.FindAsync(item.IdPedido);
+        if (ped is not null && ped.Estado == "abierto") ped.Estado = "en_preparacion";
+
+        await db.SaveChangesAsync();
+        await CargarAsync();
+    }
+
+    private static int MinutosTranscurridos(DateTime desde) => (int)(DateTime.Now - desde).TotalMinutes;
+
+    private static string TarjetaClase(DateTime desde)
+    {
+        var min = MinutosTranscurridos(desde);
+        if (min >= 20) return "border-danger bg-danger-subtle";
+        if (min >= 10) return "border-warning bg-warning-subtle";
+        return "border-success bg-success-subtle";
+    }
+
+    public void Dispose() => timer?.Dispose();
+
+    private record ItemVm(int IdDetallePedido, int IdPedido, string? Mesa, string Turno, string Plato, decimal Cantidad, string? Observacion, DateTime FechaCreacion);
+}

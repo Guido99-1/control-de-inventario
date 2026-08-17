@@ -1,0 +1,85 @@
+@page "/compras"
+@rendermode InteractiveServer
+@using control_de_inventario.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<ControlInventarioContext> DbFactory
+
+<PageTitle>Compras</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h1>Compras</h1>
+        <p class="text-muted mb-0">Órdenes a proveedor — al recibir la mercadería se generan lotes, se abastece el stock y se registra el gasto solo.</p>
+    </div>
+    <a class="btn btn-primary" href="/compras/nueva">+ Nueva compra</a>
+</div>
+
+@if (compras is null)
+{
+    <p><em>Cargando...</em></p>
+}
+else if (compras.Count == 0)
+{
+    <p class="text-muted">Todavía no hay compras registradas. <a href="/compras/nueva">Crea la primera</a>.</p>
+}
+else
+{
+<div class="table-responsive">
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>Proveedor</th>
+                <th>Factura</th>
+                <th>Fecha</th>
+                <th class="text-end">Total</th>
+                <th>Estado</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var c in compras)
+            {
+                <tr>
+                    <td>@c.IdCompra</td>
+                    <td>@c.Proveedor</td>
+                    <td>@c.NumeroFactura</td>
+                    <td>@c.FechaCompra.ToString("dd/MM/yyyy")</td>
+                    <td class="text-end">@c.Total.ToString("C2")</td>
+                    <td><span class="badge @EstadoBadge(c.Estado)">@c.Estado</span></td>
+                    <td class="text-end">
+                        <a class="btn btn-sm btn-outline-primary" href="@($"/compras/{c.IdCompra}")">Abrir</a>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+}
+
+@code {
+    private List<CompraRow>? compras;
+
+    protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        compras = await db.Compras
+            .Include(c => c.IdProveedorNavigation)
+            .OrderByDescending(c => c.IdCompra)
+            .Select(c => new CompraRow(c.IdCompra, c.IdProveedorNavigation.RazonSocial, c.NumeroFactura, c.FechaCompra, c.Total, c.Estado))
+            .ToListAsync();
+    }
+
+    private static string EstadoBadge(string estado) => estado switch
+    {
+        "pendiente" => "text-bg-warning",
+        "recibido" => "text-bg-success",
+        "parcial" => "text-bg-info",
+        "cancelado" => "text-bg-danger",
+        _ => "text-bg-secondary"
+    };
+
+    private record CompraRow(int IdCompra, string Proveedor, string? NumeroFactura, DateOnly FechaCompra, decimal Total, string Estado);
+}

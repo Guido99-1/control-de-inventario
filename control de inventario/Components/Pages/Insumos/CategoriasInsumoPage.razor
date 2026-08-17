@@ -1,0 +1,185 @@
+@page "/insumos/categorias"
+@rendermode InteractiveServer
+@using control_de_inventario.Data
+@using control_de_inventario.Data.Entities
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<ControlInventarioContext> DbFactory
+
+<PageTitle>Categorías de insumo</PageTitle>
+
+<h1>Categorías de insumo</h1>
+<p class="text-muted">Carnes, lácteos, verduras, granos… la clasificación de lo que hay en bodega. Puede tener subcategorías (p. ej. Carnes › Cerdo).</p>
+
+@if (mensajeError is not null)
+{
+    <div class="alert alert-danger">@mensajeError</div>
+}
+
+<div class="card mb-4">
+    <div class="card-body">
+        <h5 class="card-title">@(editandoId is null ? "Nueva categoría" : "Editar categoría")</h5>
+        <EditForm Model="formModel" OnValidSubmit="Guardar">
+            <DataAnnotationsValidator />
+            <div class="row g-2 align-items-end">
+                <div class="col-md-3">
+                    <label class="form-label">Nombre</label>
+                    <InputText class="form-control" @bind-Value="formModel.Nombre" />
+                    <ValidationMessage For="() => formModel.Nombre" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Descripción</label>
+                    <InputText class="form-control" @bind-Value="formModel.Descripcion" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Categoría padre (opcional)</label>
+                    <InputSelect class="form-select" @bind-Value="formModel.IdCategoriaPadre">
+                        <option value="">-- Ninguna --</option>
+                        @foreach (var c in categorias.Where(c => c.IdCategoriaInsumo != editandoId))
+                        {
+                            <option value="@c.IdCategoriaInsumo">@c.Nombre</option>
+                        }
+                    </InputSelect>
+                </div>
+                <div class="col-md-2 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary">@(editandoId is null ? "Agregar" : "Guardar")</button>
+                    @if (editandoId is not null)
+                    {
+                        <button type="button" class="btn btn-outline-secondary" @onclick="CancelarEdicion">Cancelar</button>
+                    }
+                </div>
+            </div>
+            <ValidationSummary class="text-danger mt-2" />
+        </EditForm>
+    </div>
+</div>
+
+@if (categorias is null)
+{
+    <p><em>Cargando...</em></p>
+}
+else if (categorias.Count == 0)
+{
+    <p class="text-muted">Todavía no hay categorías registradas.</p>
+}
+else
+{
+<div class="table-responsive">
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th>Nombre</th>
+                <th>Categoría padre</th>
+                <th>Descripción</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var c in categorias)
+            {
+                <tr>
+                    <td>@c.Nombre</td>
+                    <td>@(c.IdCategoriaPadre is null ? "—" : categorias.FirstOrDefault(p => p.IdCategoriaInsumo == c.IdCategoriaPadre)?.Nombre)</td>
+                    <td>@c.Descripcion</td>
+                    <td class="text-end">
+                        <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => EditarCategoria(c)">Editar</button>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => EliminarCategoria(c.IdCategoriaInsumo)">Eliminar</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+}
+
+@code {
+    private List<CategoriasInsumo> categorias = new();
+    private CategoriaFormModel formModel = new();
+    private int? editandoId;
+    private string? mensajeError;
+
+    protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        categorias = await db.CategoriasInsumos.OrderBy(c => c.Nombre).ToListAsync();
+    }
+
+    private void EditarCategoria(CategoriasInsumo c)
+    {
+        editandoId = c.IdCategoriaInsumo;
+        formModel = new CategoriaFormModel
+        {
+            Nombre = c.Nombre,
+            Descripcion = c.Descripcion,
+            IdCategoriaPadre = c.IdCategoriaPadre?.ToString() ?? ""
+        };
+    }
+
+    private void CancelarEdicion()
+    {
+        editandoId = null;
+        formModel = new CategoriaFormModel();
+    }
+
+    private async Task Guardar()
+    {
+        mensajeError = null;
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        int? idPadre = string.IsNullOrEmpty(formModel.IdCategoriaPadre) ? null : int.Parse(formModel.IdCategoriaPadre);
+
+        if (editandoId is null)
+        {
+            db.CategoriasInsumos.Add(new CategoriasInsumo
+            {
+                Nombre = formModel.Nombre.Trim(),
+                Descripcion = string.IsNullOrWhiteSpace(formModel.Descripcion) ? null : formModel.Descripcion.Trim(),
+                IdCategoriaPadre = idPadre
+            });
+        }
+        else
+        {
+            var entidad = await db.CategoriasInsumos.FindAsync(editandoId.Value);
+            if (entidad is null) { mensajeError = "La categoría ya no existe."; return; }
+            entidad.Nombre = formModel.Nombre.Trim();
+            entidad.Descripcion = string.IsNullOrWhiteSpace(formModel.Descripcion) ? null : formModel.Descripcion.Trim();
+            entidad.IdCategoriaPadre = idPadre;
+        }
+
+        await db.SaveChangesAsync();
+        CancelarEdicion();
+        await CargarAsync();
+    }
+
+    private async Task EliminarCategoria(int id)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var entidad = await db.CategoriasInsumos.FindAsync(id);
+        if (entidad is null) return;
+
+        try
+        {
+            db.CategoriasInsumos.Remove(entidad);
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            mensajeError = "No se puede eliminar: tiene subcategorías o productos asociados.";
+            return;
+        }
+        await CargarAsync();
+    }
+
+    private class CategoriaFormModel
+    {
+        [Required(ErrorMessage = "El nombre es obligatorio")]
+        [StringLength(80)]
+        public string Nombre { get; set; } = string.Empty;
+
+        [StringLength(4000)]
+        public string? Descripcion { get; set; }
+
+        public string IdCategoriaPadre { get; set; } = "";
+    }
+}

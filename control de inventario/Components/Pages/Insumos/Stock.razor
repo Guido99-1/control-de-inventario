@@ -1,0 +1,232 @@
+@page "/insumos/stock"
+@rendermode InteractiveServer
+@using control_de_inventario.Data
+@using control_de_inventario.Data.Entities
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<ControlInventarioContext> DbFactory
+@inject SesionService Sesion
+
+<PageTitle>Stock de producción</PageTitle>
+
+<h1>Stock de producción</h1>
+<p class="text-muted">Cuánto hay, ahora mismo, de cada insumo en cada ubicación — y el registro de cada entrada o ajuste queda guardado en <span class="font-monospace">movimientos_inventario</span>.</p>
+
+@if (Sesion.UsuarioActivoId is null)
+{
+    <div class="alert alert-warning">Elige quién eres arriba, junto a la fecha, para poder registrar movimientos.</div>
+}
+@if (mensajeError is not null)
+{
+    <div class="alert alert-danger">@mensajeError</div>
+}
+@if (mensajeOk is not null)
+{
+    <div class="alert alert-success">@mensajeOk</div>
+}
+
+<div class="card mb-4">
+    <div class="card-body">
+        <h5 class="card-title">Registrar entrada o ajuste de stock</h5>
+
+        @if (productos.Count == 0 || ubicaciones.Count == 0)
+        {
+            <p class="text-muted">
+                Necesitas al menos un <a href="/insumos/productos">insumo</a> y una <a href="/insumos/ubicaciones">ubicación</a> para registrar movimientos de stock.
+            </p>
+        }
+        else
+        {
+            <EditForm Model="formModel" OnValidSubmit="Guardar">
+                <DataAnnotationsValidator />
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label">Insumo</label>
+                        <InputSelect class="form-select" @bind-Value="formModel.IdProducto">
+                            <option value="0">-- Selecciona --</option>
+                            @foreach (var p in productos)
+                            {
+                                <option value="@p.IdProducto">@p.Nombre</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Ubicación</label>
+                        <InputSelect class="form-select" @bind-Value="formModel.IdUbicacion">
+                            <option value="0">-- Selecciona --</option>
+                            @foreach (var u in ubicaciones)
+                            {
+                                <option value="@u.IdUbicacion">@u.Nombre</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Tipo de movimiento</label>
+                        <InputSelect class="form-select" @bind-Value="formModel.TipoMovimiento">
+                            <option value="entrada_compra">Entrada</option>
+                            <option value="ajuste_positivo">Ajuste (+)</option>
+                            <option value="ajuste_negativo">Ajuste (-)</option>
+                            <option value="merma">Merma</option>
+                        </InputSelect>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Cantidad</label>
+                        <InputNumber class="form-control" @bind-Value="formModel.Cantidad" />
+                    </div>
+                    <div class="col-md-8">
+                        <label class="form-label">Observación (opcional)</label>
+                        <InputText class="form-control" @bind-Value="formModel.Observacion" />
+                    </div>
+                    <div class="col-md-4">
+                        <button type="submit" class="btn btn-primary w-100">Registrar</button>
+                    </div>
+                </div>
+                <ValidationSummary class="text-danger mt-2" />
+            </EditForm>
+        }
+    </div>
+</div>
+
+@if (stock is null)
+{
+    <p><em>Cargando...</em></p>
+}
+else if (stock.Count == 0)
+{
+    <p class="text-muted">Todavía no hay stock registrado.</p>
+}
+else
+{
+<div class="table-responsive">
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th>Insumo</th>
+                <th>Ubicación</th>
+                <th class="text-end">Stock actual</th>
+                <th class="text-end">Stock mínimo</th>
+                <th>Estado</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var s in stock)
+            {
+                <tr class="@(s.StockActual <= s.StockMinimo ? "table-warning" : "")">
+                    <td>@s.Insumo</td>
+                    <td>@s.Ubicacion</td>
+                    <td class="text-end">@s.StockActual</td>
+                    <td class="text-end">@s.StockMinimo</td>
+                    <td>
+                        @if (s.StockActual <= s.StockMinimo)
+                        {
+                            <span class="badge text-bg-warning">Bajo mínimo</span>
+                        }
+                        else
+                        {
+                            <span class="badge text-bg-success">OK</span>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+}
+
+@code {
+    private List<Producto> productos = new();
+    private List<UbicacionesAlmacenamiento> ubicaciones = new();
+    private List<StockRow>? stock;
+    private MovimientoFormModel formModel = new();
+    private string? mensajeError;
+    private string? mensajeOk;
+
+    protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        productos = await db.Productos.Where(p => p.Activo).OrderBy(p => p.Nombre).ToListAsync();
+        ubicaciones = await db.UbicacionesAlmacenamientos.Where(u => u.Activo).OrderBy(u => u.Nombre).ToListAsync();
+
+        stock = await db.InventarioUbicacions
+            .Include(i => i.IdProductoNavigation)
+            .Include(i => i.IdUbicacionNavigation)
+            .Where(i => i.CantidadActual != 0)
+            .OrderBy(i => i.IdProductoNavigation.Nombre)
+            .Select(i => new StockRow(i.IdProductoNavigation.Nombre, i.IdUbicacionNavigation.Nombre, i.CantidadActual, i.IdProductoNavigation.StockMinimo))
+            .ToListAsync();
+    }
+
+    private async Task Guardar()
+    {
+        mensajeError = null;
+        mensajeOk = null;
+
+        if (Sesion.UsuarioActivoId is null)
+        {
+            mensajeError = "Elige quién eres arriba, junto a la fecha.";
+            return;
+        }
+        if (formModel.IdProducto == 0 || formModel.IdUbicacion == 0)
+        {
+            mensajeError = "Selecciona insumo y ubicación.";
+            return;
+        }
+        if (formModel.Cantidad <= 0)
+        {
+            mensajeError = "La cantidad debe ser mayor a 0.";
+            return;
+        }
+
+        var esSalida = formModel.TipoMovimiento is "ajuste_negativo" or "merma";
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        db.MovimientosInventarios.Add(new MovimientosInventario
+        {
+            IdProducto = formModel.IdProducto,
+            IdUbicacionOrigen = esSalida ? formModel.IdUbicacion : null,
+            IdUbicacionDestino = esSalida ? null : formModel.IdUbicacion,
+            TipoMovimiento = formModel.TipoMovimiento,
+            Cantidad = formModel.Cantidad,
+            FechaMovimiento = DateTime.Now,
+            IdUsuarioResponsable = Sesion.UsuarioActivoId.Value,
+            Observacion = string.IsNullOrWhiteSpace(formModel.Observacion) ? null : formModel.Observacion.Trim()
+        });
+
+        var inventario = await db.InventarioUbicacions.FirstOrDefaultAsync(i =>
+            i.IdProducto == formModel.IdProducto && i.IdUbicacion == formModel.IdUbicacion && i.IdLote == null);
+
+        if (inventario is null)
+        {
+            inventario = new InventarioUbicacion
+            {
+                IdProducto = formModel.IdProducto,
+                IdUbicacion = formModel.IdUbicacion,
+                CantidadActual = 0,
+                FechaUltimaActualizacion = DateTime.Now
+            };
+            db.InventarioUbicacions.Add(inventario);
+        }
+
+        inventario.CantidadActual += esSalida ? -formModel.Cantidad : formModel.Cantidad;
+        inventario.FechaUltimaActualizacion = DateTime.Now;
+
+        await db.SaveChangesAsync();
+
+        mensajeOk = "Movimiento registrado.";
+        formModel = new MovimientoFormModel();
+        await CargarAsync();
+    }
+
+    private record StockRow(string Insumo, string Ubicacion, decimal StockActual, decimal StockMinimo);
+
+    private class MovimientoFormModel
+    {
+        public int IdProducto { get; set; }
+        public int IdUbicacion { get; set; }
+        public string TipoMovimiento { get; set; } = "entrada_compra";
+        public decimal Cantidad { get; set; }
+        public string? Observacion { get; set; }
+    }
+}

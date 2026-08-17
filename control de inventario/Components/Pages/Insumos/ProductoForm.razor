@@ -1,0 +1,268 @@
+@page "/insumos/productos/nuevo"
+@page "/insumos/productos/editar/{Id:int}"
+@rendermode InteractiveServer
+@using control_de_inventario.Data
+@using control_de_inventario.Data.Entities
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<ControlInventarioContext> DbFactory
+@inject NavigationManager Nav
+
+<PageTitle>@(Id is null ? "Nuevo insumo" : "Editar insumo")</PageTitle>
+
+<h1>@(Id is null ? "Nuevo insumo" : "Editar insumo")</h1>
+
+@if (cargando)
+{
+    <p><em>Cargando...</em></p>
+}
+else if (categorias.Count == 0 || unidades.Count == 0)
+{
+    <div class="alert alert-warning">
+        Necesitas al menos una <a href="/insumos/categorias">categoría de insumo</a> y una <a href="/insumos/unidades">unidad de medida</a> antes de crear un insumo.
+    </div>
+}
+else
+{
+    @if (mensajeError is not null)
+    {
+        <div class="alert alert-danger">@mensajeError</div>
+    }
+
+    <EditForm Model="formModel" OnValidSubmit="Guardar" class="col-lg-9">
+        <DataAnnotationsValidator />
+
+        <div class="row">
+            <div class="col-md-4 mb-3">
+                <label class="form-label">Código SKU</label>
+                <InputText class="form-control" @bind-Value="formModel.CodigoSku" placeholder="CARN-001" />
+                <ValidationMessage For="() => formModel.CodigoSku" />
+            </div>
+            <div class="col-md-8 mb-3">
+                <label class="form-label">Nombre</label>
+                <InputText class="form-control" @bind-Value="formModel.Nombre" placeholder="Chuleta de cerdo" />
+                <ValidationMessage For="() => formModel.Nombre" />
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Descripción</label>
+            <InputTextArea class="form-control" rows="2" @bind-Value="formModel.Descripcion" />
+        </div>
+
+        <div class="row">
+            <div class="col-md-4 mb-3">
+                <label class="form-label">Categoría</label>
+                <InputSelect class="form-select" @bind-Value="formModel.IdCategoriaInsumo">
+                    <option value="0">-- Selecciona --</option>
+                    @foreach (var c in categorias)
+                    {
+                        <option value="@c.IdCategoriaInsumo">@c.Nombre</option>
+                    }
+                </InputSelect>
+                <ValidationMessage For="() => formModel.IdCategoriaInsumo" />
+            </div>
+            <div class="col-md-4 mb-3">
+                <label class="form-label">Unidad de medida</label>
+                <InputSelect class="form-select" @bind-Value="formModel.IdUnidadMedida">
+                    <option value="0">-- Selecciona --</option>
+                    @foreach (var u in unidades)
+                    {
+                        <option value="@u.IdUnidad">@u.Nombre (@u.Abreviatura)</option>
+                    }
+                </InputSelect>
+                <ValidationMessage For="() => formModel.IdUnidadMedida" />
+            </div>
+            <div class="col-md-4 mb-3">
+                <label class="form-label">Proveedor principal (opcional)</label>
+                <InputSelect class="form-select" @bind-Value="formModel.IdProveedorPrincipal">
+                    <option value="">-- Sin asignar --</option>
+                    @foreach (var pr in proveedores)
+                    {
+                        <option value="@pr.IdProveedor">@pr.RazonSocial</option>
+                    }
+                </InputSelect>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-md-3 mb-3">
+                <label class="form-label">Stock mínimo</label>
+                <InputNumber class="form-control" @bind-Value="formModel.StockMinimo" />
+            </div>
+            <div class="col-md-3 mb-3">
+                <label class="form-label">Stock máximo</label>
+                <InputNumber class="form-control" @bind-Value="formModel.StockMaximo" />
+            </div>
+            <div class="col-md-3 mb-3">
+                <label class="form-label">Punto de reorden</label>
+                <InputNumber class="form-control" @bind-Value="formModel.PuntoReorden" />
+            </div>
+            <div class="col-md-3 mb-3">
+                <label class="form-label">Costo promedio</label>
+                <InputNumber class="form-control" @bind-Value="formModel.CostoPromedio" />
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-md-3 mb-3">
+                <label class="form-label">Vida útil (días)</label>
+                <InputNumber class="form-control" @bind-Value="formModel.VidaUtilDias" />
+            </div>
+            <div class="col-md-3 mb-3 form-check pt-4">
+                <InputCheckbox class="form-check-input" id="perecedero" @bind-Value="formModel.EsPerecedero" />
+                <label class="form-check-label" for="perecedero">Es perecedero</label>
+            </div>
+            <div class="col-md-3 mb-3 form-check pt-4">
+                <InputCheckbox class="form-check-input" id="refrigeracion" @bind-Value="formModel.RequiereRefrigeracion" />
+                <label class="form-check-label" for="refrigeracion">Requiere refrigeración</label>
+            </div>
+            <div class="col-md-3 mb-3 form-check pt-4">
+                <InputCheckbox class="form-check-input" id="activo" @bind-Value="formModel.Activo" />
+                <label class="form-check-label" for="activo">Activo</label>
+            </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary">Guardar</button>
+        <a class="btn btn-outline-secondary ms-2" href="/insumos/productos">Cancelar</a>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public int? Id { get; set; }
+
+    private bool cargando = true;
+    private string? mensajeError;
+    private List<CategoriasInsumo> categorias = new();
+    private List<UnidadMedida> unidades = new();
+    private List<Proveedor> proveedores = new();
+    private ProductoFormModel formModel = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        categorias = await db.CategoriasInsumos.OrderBy(c => c.Nombre).ToListAsync();
+        unidades = await db.UnidadesMedida.OrderBy(u => u.Nombre).ToListAsync();
+        proveedores = await db.Proveedores.Where(p => p.Activo).OrderBy(p => p.RazonSocial).ToListAsync();
+
+        if (Id is not null)
+        {
+            var producto = await db.Productos.FindAsync(Id.Value);
+            if (producto is null)
+            {
+                mensajeError = "El insumo solicitado no existe.";
+            }
+            else
+            {
+                formModel = new ProductoFormModel
+                {
+                    CodigoSku = producto.CodigoSku,
+                    Nombre = producto.Nombre,
+                    Descripcion = producto.Descripcion,
+                    IdCategoriaInsumo = producto.IdCategoriaInsumo,
+                    IdUnidadMedida = producto.IdUnidadMedida,
+                    IdProveedorPrincipal = producto.IdProveedorPrincipal?.ToString() ?? "",
+                    EsPerecedero = producto.EsPerecedero,
+                    RequiereRefrigeracion = producto.RequiereRefrigeracion,
+                    VidaUtilDias = producto.VidaUtilDias,
+                    StockMinimo = producto.StockMinimo,
+                    StockMaximo = producto.StockMaximo,
+                    PuntoReorden = producto.PuntoReorden,
+                    CostoPromedio = producto.CostoPromedio,
+                    Activo = producto.Activo
+                };
+            }
+        }
+
+        cargando = false;
+    }
+
+    private async Task Guardar()
+    {
+        mensajeError = null;
+
+        if (formModel.IdCategoriaInsumo == 0 || formModel.IdUnidadMedida == 0)
+        {
+            mensajeError = "Selecciona categoría y unidad de medida.";
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        Producto producto;
+        if (Id is null)
+        {
+            producto = new Producto { FechaCreacion = DateTime.Now };
+            db.Productos.Add(producto);
+        }
+        else
+        {
+            var existente = await db.Productos.FindAsync(Id.Value);
+            if (existente is null) { mensajeError = "El insumo ya no existe."; return; }
+            producto = existente;
+        }
+
+        producto.CodigoSku = formModel.CodigoSku.Trim();
+        producto.Nombre = formModel.Nombre.Trim();
+        producto.Descripcion = string.IsNullOrWhiteSpace(formModel.Descripcion) ? null : formModel.Descripcion.Trim();
+        producto.IdCategoriaInsumo = formModel.IdCategoriaInsumo;
+        producto.IdUnidadMedida = formModel.IdUnidadMedida;
+        producto.IdProveedorPrincipal = string.IsNullOrEmpty(formModel.IdProveedorPrincipal) ? null : int.Parse(formModel.IdProveedorPrincipal);
+        producto.EsPerecedero = formModel.EsPerecedero;
+        producto.RequiereRefrigeracion = formModel.RequiereRefrigeracion;
+        producto.VidaUtilDias = formModel.VidaUtilDias;
+        producto.StockMinimo = formModel.StockMinimo;
+        producto.StockMaximo = formModel.StockMaximo;
+        producto.PuntoReorden = formModel.PuntoReorden;
+        producto.CostoPromedio = formModel.CostoPromedio;
+        producto.Activo = formModel.Activo;
+
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            mensajeError = "No se pudo guardar: revisa que el código SKU no esté repetido.";
+            return;
+        }
+
+        Nav.NavigateTo("/insumos/productos");
+    }
+
+    private class ProductoFormModel
+    {
+        [Required(ErrorMessage = "El código SKU es obligatorio")]
+        [StringLength(30)]
+        public string CodigoSku { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "El nombre es obligatorio")]
+        [StringLength(150)]
+        public string Nombre { get; set; } = string.Empty;
+
+        [StringLength(4000)]
+        public string? Descripcion { get; set; }
+
+        [Range(1, int.MaxValue, ErrorMessage = "Selecciona una categoría")]
+        public int IdCategoriaInsumo { get; set; }
+
+        [Range(1, int.MaxValue, ErrorMessage = "Selecciona una unidad")]
+        public int IdUnidadMedida { get; set; }
+
+        public string IdProveedorPrincipal { get; set; } = "";
+
+        public bool EsPerecedero { get; set; } = true;
+        public bool RequiereRefrigeracion { get; set; }
+        public int? VidaUtilDias { get; set; }
+
+        [Range(0, double.MaxValue)]
+        public decimal StockMinimo { get; set; }
+
+        public decimal? StockMaximo { get; set; }
+        public decimal? PuntoReorden { get; set; }
+
+        [Range(0, double.MaxValue)]
+        public decimal CostoPromedio { get; set; }
+
+        public bool Activo { get; set; } = true;
+    }
+}

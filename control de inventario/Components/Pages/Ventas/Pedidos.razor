@@ -1,0 +1,226 @@
+@page "/ventas/pedidos"
+@rendermode InteractiveServer
+@using control_de_inventario.Data
+@using control_de_inventario.Data.Entities
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<ControlInventarioContext> DbFactory
+@inject NavigationManager Nav
+@inject SesionService Sesion
+
+<PageTitle>Pedidos</PageTitle>
+
+<h1>Pedidos</h1>
+<p class="text-muted">Comandas abiertas y su estado — mesa, turno, mesero y total.</p>
+
+@if (mensajeError is not null)
+{
+    <div class="alert alert-danger">@mensajeError</div>
+}
+
+<div class="card mb-4">
+    <div class="card-body">
+        <h5 class="card-title">Nuevo pedido</h5>
+
+        @if (turnos.Count == 0)
+        {
+            <p class="text-muted">
+                Necesitas al menos un <a href="/menu/turnos">turno</a> registrado para abrir un pedido.
+            </p>
+        }
+        else
+        {
+            @if (Sesion.UsuarioActivoId is null)
+            {
+                <div class="alert alert-warning">Elige quién eres arriba, junto a la fecha, antes de abrir un pedido.</div>
+            }
+            <EditForm Model="formModel" OnValidSubmit="CrearPedido">
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label">Turno</label>
+                        <InputSelect class="form-select" @bind-Value="formModel.IdTurno">
+                            <option value="0">-- Selecciona --</option>
+                            @foreach (var t in turnos)
+                            {
+                                <option value="@t.IdTurno">@t.Nombre</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Mesa (opcional)</label>
+                        <InputSelect class="form-select" @bind-Value="formModel.IdMesa">
+                            <option value="">-- Para llevar --</option>
+                            @foreach (var m in mesas)
+                            {
+                                <option value="@m.IdMesa">Mesa @m.Numero</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Tipo</label>
+                        <InputSelect class="form-select" @bind-Value="formModel.TipoServicio">
+                            <option value="local">Local</option>
+                            <option value="llevar">Para llevar</option>
+                            <option value="delivery">Delivery</option>
+                        </InputSelect>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label">Comensales</label>
+                        <InputNumber class="form-control" @bind-Value="formModel.NumComensales" />
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" class="btn btn-primary w-100">Abrir pedido</button>
+                    </div>
+                </div>
+            </EditForm>
+        }
+    </div>
+</div>
+
+@if (pedidos is null)
+{
+    <p><em>Cargando...</em></p>
+}
+else if (pedidos.Count == 0)
+{
+    <p class="text-muted">No hay pedidos abiertos.</p>
+}
+else
+{
+<div class="table-responsive">
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>Fecha</th>
+                <th>Turno</th>
+                <th>Mesa</th>
+                <th>Mesero</th>
+                <th class="text-end">Total</th>
+                <th>Estado</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var p in pedidos)
+            {
+                <tr>
+                    <td>@p.IdPedido</td>
+                    <td>@p.FechaHora.ToString("dd/MM HH:mm")</td>
+                    <td>@p.Turno</td>
+                    <td>@(p.Mesa ?? "Para llevar")</td>
+                    <td>@p.Mesero</td>
+                    <td class="text-end">@p.Total.ToString("C2")</td>
+                    <td><span class="badge @EstadoBadge(p.Estado)">@p.Estado</span></td>
+                    <td class="text-end">
+                        <a class="btn btn-sm btn-outline-primary" href="@($"/ventas/pedidos/{p.IdPedido}")">Abrir</a>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+}
+
+@code {
+    private List<Turno> turnos = new();
+    private List<Mesa> mesas = new();
+    private List<PedidoRow>? pedidos;
+    private NuevoPedidoModel formModel = new();
+    private string? mensajeError;
+
+    protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        turnos = await db.Turnos.Where(t => t.Activo).OrderBy(t => t.HoraInicio).ToListAsync();
+        mesas = await db.Mesas.Where(m => m.Activo && m.Estado == "libre").OrderBy(m => m.Numero).ToListAsync();
+
+        if (formModel.IdTurno == 0)
+        {
+            var horaActual = TimeOnly.FromDateTime(DateTime.Now);
+            var turnoActual = turnos.FirstOrDefault(t => horaActual >= t.HoraInicio && horaActual <= t.HoraFin);
+            if (turnoActual is not null) formModel.IdTurno = turnoActual.IdTurno;
+        }
+
+        pedidos = await db.Pedidos
+            .Where(p => p.Estado != "pagado" && p.Estado != "anulado")
+            .Include(p => p.IdTurnoNavigation)
+            .Include(p => p.IdMesaNavigation)
+            .Include(p => p.IdMeseroNavigation)
+            .Include(p => p.DetallePedidos)
+            .OrderByDescending(p => p.FechaHora)
+            .Select(p => new PedidoRow(
+                p.IdPedido, p.FechaHora, p.IdTurnoNavigation.Nombre,
+                p.IdMesaNavigation != null ? "Mesa " + p.IdMesaNavigation.Numero : null,
+                p.IdMeseroNavigation.NombreCompleto, p.Estado,
+                p.DetallePedidos.Where(d => d.EstadoItem != "anulado").Sum(d => (decimal?)d.Subtotal) ?? 0))
+            .ToListAsync();
+    }
+
+    private async Task CrearPedido()
+    {
+        mensajeError = null;
+
+        if (Sesion.UsuarioActivoId is null)
+        {
+            mensajeError = "Elige quién eres arriba, junto a la fecha.";
+            return;
+        }
+        if (formModel.IdTurno == 0)
+        {
+            mensajeError = "Selecciona el turno.";
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var idMesa = string.IsNullOrEmpty(formModel.IdMesa) ? (int?)null : int.Parse(formModel.IdMesa);
+
+        if (idMesa is int idm)
+        {
+            var mesa = await db.Mesas.FindAsync(idm);
+            if (mesa is null || mesa.Estado != "libre")
+            {
+                mensajeError = "Esa mesa ya no está libre.";
+                await CargarAsync();
+                return;
+            }
+            mesa.Estado = "ocupada";
+        }
+
+        var pedido = new Pedido
+        {
+            FechaHora = DateTime.Now,
+            IdTurno = formModel.IdTurno,
+            IdMesa = idMesa,
+            IdMesero = Sesion.UsuarioActivoId.Value,
+            NumComensales = formModel.NumComensales,
+            TipoServicio = formModel.TipoServicio,
+            Estado = "abierto"
+        };
+        db.Pedidos.Add(pedido);
+        await db.SaveChangesAsync();
+
+        Nav.NavigateTo($"/ventas/pedidos/{pedido.IdPedido}");
+    }
+
+    private static string EstadoBadge(string estado) => estado switch
+    {
+        "abierto" => "text-bg-secondary",
+        "en_preparacion" => "text-bg-warning",
+        "servido" => "text-bg-info",
+        "pagado" => "text-bg-success",
+        "anulado" => "text-bg-danger",
+        _ => "text-bg-secondary"
+    };
+
+    private record PedidoRow(int IdPedido, DateTime FechaHora, string Turno, string? Mesa, string Mesero, string Estado, decimal Total);
+
+    private class NuevoPedidoModel
+    {
+        public int IdTurno { get; set; }
+        public string IdMesa { get; set; } = "";
+        public string TipoServicio { get; set; } = "local";
+        public int NumComensales { get; set; } = 1;
+    }
+}

@@ -1,0 +1,371 @@
+@page "/menu/platos/nuevo"
+@page "/menu/platos/editar/{Id:int}"
+@rendermode InteractiveServer
+@using control_de_inventario.Data
+@using control_de_inventario.Data.Entities
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<ControlInventarioContext> DbFactory
+@inject NavigationManager Nav
+
+<PageTitle>@(Id is null ? "Nuevo plato" : "Editar plato")</PageTitle>
+
+<h1>@(Id is null ? "Nuevo plato" : "Editar plato")</h1>
+
+@if (cargando)
+{
+    <p><em>Cargando...</em></p>
+}
+else if (categorias.Count == 0)
+{
+    <div class="alert alert-warning">
+        Todavía no hay categorías de plato. <a href="/menu/categorias">Crea al menos una categoría</a> antes de dar de alta un plato.
+    </div>
+}
+else
+{
+    @if (mensajeError is not null)
+    {
+        <div class="alert alert-danger">@mensajeError</div>
+    }
+
+    <EditForm Model="formModel" OnValidSubmit="Guardar" class="col-lg-8">
+        <DataAnnotationsValidator />
+
+        <div class="mb-3">
+            <label class="form-label">Nombre del plato</label>
+            <InputText class="form-control" @bind-Value="formModel.Nombre" />
+            <ValidationMessage For="() => formModel.Nombre" />
+        </div>
+
+        <div class="row">
+            <div class="col-md-6 mb-3">
+                <label class="form-label">Categoría</label>
+                <InputSelect class="form-select" @bind-Value="formModel.IdCategoriaPlato">
+                    <option value="0">-- Selecciona --</option>
+                    @foreach (var c in categorias)
+                    {
+                        <option value="@c.IdCategoriaPlato">@c.Nombre</option>
+                    }
+                </InputSelect>
+                <ValidationMessage For="() => formModel.IdCategoriaPlato" />
+            </div>
+            <div class="col-md-3 mb-3">
+                <label class="form-label">Precio de venta</label>
+                <InputNumber class="form-control" @bind-Value="formModel.PrecioVenta" />
+                <ValidationMessage For="() => formModel.PrecioVenta" />
+            </div>
+            <div class="col-md-3 mb-3">
+                <label class="form-label">Tiempo de preparación (min)</label>
+                <InputNumber class="form-control" @bind-Value="formModel.TiempoPreparacionMin" />
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Descripción</label>
+            <InputTextArea class="form-control" rows="2" @bind-Value="formModel.Descripcion" />
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label d-block">Turnos en los que se vende</label>
+            @if (turnos.Count == 0)
+            {
+                <p class="text-muted">No hay turnos registrados todavía (Desayuno, Almuerzo, Cena…). Agrégalos directamente en la tabla <code>turnos</code> mientras se construye esa pantalla.</p>
+            }
+            else
+            {
+                @foreach (var t in turnos)
+                {
+                    <div class="form-check form-check-inline">
+                        <input class="form-check-input" type="checkbox" id="@($"turno-{t.IdTurno}")"
+                               checked="@formModel.TurnosSeleccionados.Contains(t.IdTurno)"
+                               @onchange="@(e => ToggleTurno(t.IdTurno, (bool)e.Value!))" />
+                        <label class="form-check-label" for="@($"turno-{t.IdTurno}")">@t.Nombre</label>
+                    </div>
+                }
+            }
+        </div>
+
+        <div class="mb-3 form-check">
+            <InputCheckbox class="form-check-input" id="activo" @bind-Value="formModel.Activo" />
+            <label class="form-check-label" for="activo">Activo (visible en el menú)</label>
+        </div>
+
+        <hr class="my-4" />
+        <h5>Receta (insumos que consume este plato)</h5>
+
+        @if (productos.Count == 0)
+        {
+            <p class="text-muted">No hay <a href="/insumos/productos">insumos</a> registrados todavía, así que no se puede armar la receta. Puedes guardar el plato sin receta y volver luego.</p>
+        }
+        else
+        {
+            @if (ingredientes.Count > 0)
+            {
+<div class="table-responsive">
+                <table class="table table-sm align-middle mb-3">
+                    <thead>
+                        <tr>
+                            <th>Insumo</th>
+                            <th style="width:140px">Cantidad</th>
+                            <th style="width:180px">Unidad</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var ing in ingredientes)
+                        {
+                            <tr>
+                                <td>@ing.ProductoNombre</td>
+                                <td><InputNumber class="form-control form-control-sm" @bind-Value="ing.Cantidad" /></td>
+                                <td>
+                                    <select class="form-select form-select-sm" @bind="ing.IdUnidadMedida">
+                                        @foreach (var u in unidades)
+                                        {
+                                            <option value="@u.IdUnidad">@u.Nombre (@u.Abreviatura)</option>
+                                        }
+                                    </select>
+                                </td>
+                                <td><button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => ingredientes.Remove(ing)">Quitar</button></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+</div>
+            }
+
+            <div class="row g-2 align-items-end">
+                <div class="col-md-5">
+                    <label class="form-label">Insumo</label>
+                    <select class="form-select" @bind="nuevoIdProducto">
+                        <option value="0">-- Selecciona --</option>
+                        @foreach (var p in productos.Where(p => ingredientes.All(i => i.IdProducto != p.IdProducto)))
+                        {
+                            <option value="@p.IdProducto">@p.Nombre</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Cantidad</label>
+                    <InputNumber class="form-control" @bind-Value="nuevaCantidad" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Unidad</label>
+                    <select class="form-select" @bind="nuevoIdUnidad">
+                        <option value="0">-- Selecciona --</option>
+                        @foreach (var u in unidades)
+                        {
+                            <option value="@u.IdUnidad">@u.Nombre (@u.Abreviatura)</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-1">
+                    <button type="button" class="btn btn-outline-primary" @onclick="AgregarIngrediente">+</button>
+                </div>
+            </div>
+        }
+
+        <div class="mt-4">
+            <button type="submit" class="btn btn-primary">Guardar</button>
+            <a class="btn btn-outline-secondary ms-2" href="/menu/platos">Cancelar</a>
+        </div>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public int? Id { get; set; }
+
+    private bool cargando = true;
+    private string? mensajeError;
+    private List<CategoriasPlato> categorias = new();
+    private List<Turno> turnos = new();
+    private List<Producto> productos = new();
+    private List<UnidadMedida> unidades = new();
+    private List<IngredienteRow> ingredientes = new();
+    private PlatoFormModel formModel = new();
+
+    private int nuevoIdProducto;
+    private decimal nuevaCantidad;
+    private int nuevoIdUnidad;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        categorias = await db.CategoriasPlatos.OrderBy(c => c.Nombre).ToListAsync();
+        turnos = await db.Turnos.Where(t => t.Activo).OrderBy(t => t.HoraInicio).ToListAsync();
+        productos = await db.Productos.Where(p => p.Activo).OrderBy(p => p.Nombre).ToListAsync();
+        unidades = await db.UnidadesMedida.OrderBy(u => u.Nombre).ToListAsync();
+
+        if (Id is not null)
+        {
+            var plato = await db.Platos
+                .Include(p => p.IdTurnos)
+                .Include(p => p.PlatoIngredientes).ThenInclude(pi => pi.IdProductoNavigation)
+                .FirstOrDefaultAsync(p => p.IdPlato == Id.Value);
+
+            if (plato is null)
+            {
+                mensajeError = "El plato solicitado no existe.";
+            }
+            else
+            {
+                formModel = new PlatoFormModel
+                {
+                    Nombre = plato.Nombre,
+                    IdCategoriaPlato = plato.IdCategoriaPlato,
+                    PrecioVenta = plato.PrecioVenta,
+                    TiempoPreparacionMin = plato.TiempoPreparacionMin,
+                    Descripcion = plato.Descripcion,
+                    Activo = plato.Activo,
+                    TurnosSeleccionados = plato.IdTurnos.Select(t => t.IdTurno).ToHashSet()
+                };
+
+                ingredientes = plato.PlatoIngredientes.Select(pi => new IngredienteRow
+                {
+                    IdPlatoIngrediente = pi.IdPlatoIngrediente,
+                    IdProducto = pi.IdProducto,
+                    ProductoNombre = pi.IdProductoNavigation.Nombre,
+                    Cantidad = pi.CantidadRequerida,
+                    IdUnidadMedida = pi.IdUnidadMedida
+                }).ToList();
+            }
+        }
+
+        cargando = false;
+    }
+
+    private void ToggleTurno(int idTurno, bool marcado)
+    {
+        if (marcado) formModel.TurnosSeleccionados.Add(idTurno);
+        else formModel.TurnosSeleccionados.Remove(idTurno);
+    }
+
+    private void AgregarIngrediente()
+    {
+        if (nuevoIdProducto == 0 || nuevoIdUnidad == 0 || nuevaCantidad <= 0) return;
+
+        var producto = productos.First(p => p.IdProducto == nuevoIdProducto);
+        ingredientes.Add(new IngredienteRow
+        {
+            IdPlatoIngrediente = null,
+            IdProducto = producto.IdProducto,
+            ProductoNombre = producto.Nombre,
+            Cantidad = nuevaCantidad,
+            IdUnidadMedida = nuevoIdUnidad
+        });
+
+        nuevoIdProducto = 0;
+        nuevaCantidad = 0;
+        nuevoIdUnidad = 0;
+    }
+
+    private async Task Guardar()
+    {
+        mensajeError = null;
+
+        if (formModel.IdCategoriaPlato == 0)
+        {
+            mensajeError = "Selecciona una categoría.";
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        Plato plato;
+        if (Id is null)
+        {
+            plato = new Plato();
+            db.Platos.Add(plato);
+        }
+        else
+        {
+            var existente = await db.Platos
+                .Include(p => p.IdTurnos)
+                .Include(p => p.PlatoIngredientes)
+                .FirstOrDefaultAsync(p => p.IdPlato == Id.Value);
+            if (existente is null) { mensajeError = "El plato ya no existe."; return; }
+            plato = existente;
+        }
+
+        plato.Nombre = formModel.Nombre.Trim();
+        plato.IdCategoriaPlato = formModel.IdCategoriaPlato;
+        plato.PrecioVenta = formModel.PrecioVenta;
+        plato.TiempoPreparacionMin = formModel.TiempoPreparacionMin;
+        plato.Descripcion = string.IsNullOrWhiteSpace(formModel.Descripcion) ? null : formModel.Descripcion.Trim();
+        plato.Activo = formModel.Activo;
+
+        // sincroniza turnos seleccionados con la colección de navegación (tabla puente plato_turno)
+        foreach (var turnoActual in plato.IdTurnos.Where(t => !formModel.TurnosSeleccionados.Contains(t.IdTurno)).ToList())
+        {
+            plato.IdTurnos.Remove(turnoActual);
+        }
+        var idsActuales = plato.IdTurnos.Select(t => t.IdTurno).ToHashSet();
+        foreach (var idNuevo in formModel.TurnosSeleccionados.Except(idsActuales))
+        {
+            var turno = await db.Turnos.FindAsync(idNuevo);
+            if (turno is not null) plato.IdTurnos.Add(turno);
+        }
+
+        // sincroniza la receta (plato_ingredientes) con las filas editadas en pantalla
+        var idsIngredientesActuales = ingredientes.Where(i => i.IdPlatoIngrediente is not null)
+            .Select(i => i.IdPlatoIngrediente!.Value).ToHashSet();
+
+        foreach (var existente in plato.PlatoIngredientes.Where(pi => !idsIngredientesActuales.Contains(pi.IdPlatoIngrediente)).ToList())
+        {
+            plato.PlatoIngredientes.Remove(existente);
+        }
+
+        foreach (var fila in ingredientes)
+        {
+            if (fila.IdPlatoIngrediente is int idExistente)
+            {
+                var pi = plato.PlatoIngredientes.First(x => x.IdPlatoIngrediente == idExistente);
+                pi.IdProducto = fila.IdProducto;
+                pi.CantidadRequerida = fila.Cantidad;
+                pi.IdUnidadMedida = fila.IdUnidadMedida;
+            }
+            else
+            {
+                plato.PlatoIngredientes.Add(new PlatoIngrediente
+                {
+                    IdProducto = fila.IdProducto,
+                    CantidadRequerida = fila.Cantidad,
+                    IdUnidadMedida = fila.IdUnidadMedida
+                });
+            }
+        }
+
+        await db.SaveChangesAsync();
+        Nav.NavigateTo("/menu/platos");
+    }
+
+    private class PlatoFormModel
+    {
+        [Required(ErrorMessage = "El nombre es obligatorio")]
+        [StringLength(120)]
+        public string Nombre { get; set; } = string.Empty;
+
+        [Range(1, int.MaxValue, ErrorMessage = "Selecciona una categoría")]
+        public int IdCategoriaPlato { get; set; }
+
+        [Range(0.01, 100000, ErrorMessage = "El precio debe ser mayor a 0")]
+        public decimal PrecioVenta { get; set; }
+
+        public int? TiempoPreparacionMin { get; set; }
+
+        [StringLength(4000)]
+        public string? Descripcion { get; set; }
+
+        public bool Activo { get; set; } = true;
+
+        public HashSet<int> TurnosSeleccionados { get; set; } = new();
+    }
+
+    private class IngredienteRow
+    {
+        public int? IdPlatoIngrediente { get; set; }
+        public int IdProducto { get; set; }
+        public string ProductoNombre { get; set; } = string.Empty;
+        public decimal Cantidad { get; set; }
+        public int IdUnidadMedida { get; set; }
+    }
+}

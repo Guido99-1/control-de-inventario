@@ -1,0 +1,188 @@
+@page "/finanzas"
+@rendermode InteractiveServer
+@using control_de_inventario.Data
+@using control_de_inventario.Data.Entities
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<ControlInventarioContext> DbFactory
+
+<PageTitle>Dashboard financiero</PageTitle>
+
+<h1>Dashboard financiero</h1>
+<p class="text-muted">Ingresos y egresos en tiempo real — construido sobre las vistas SQL que diseñamos desde el principio, ahora con datos reales del sistema.</p>
+
+@if (cargando)
+{
+    <p><em>Cargando...</em></p>
+}
+else
+{
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="card h-100 border-success">
+                <div class="card-body">
+                    <div class="stat-label">Ingresos hoy</div>
+                    <div class="stat-value text-success">@ingresosHoy.ToString("C2")</div>
+                    <div class="text-muted small">vw_ingresos_dia</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100 border-danger">
+                <div class="card-body">
+                    <div class="stat-label">Egresos hoy</div>
+                    <div class="stat-value text-danger">@egresosHoy.ToString("C2")</div>
+                    <div class="text-muted small">vw_egresos_dia</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card h-100 @(utilidadHoy >= 0 ? "border-success" : "border-danger")">
+                <div class="card-body">
+                    <div class="stat-label">Utilidad neta hoy</div>
+                    <div class="stat-value @(utilidadHoy >= 0 ? "text-success" : "text-danger")">@utilidadHoy.ToString("C2")</div>
+                    <div class="text-muted small">vw_resumen_financiero_diario</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <h2 class="h5">Resumen financiero por día</h2>
+            @if (resumen.Count == 0)
+            {
+                <p class="text-muted">Todavía no hay ventas ni gastos registrados.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm table-striped">
+                        <thead><tr><th>Día</th><th class="text-end">Ingresos</th><th class="text-end">Egresos</th><th class="text-end">Utilidad</th></tr></thead>
+                        <tbody>
+                            @foreach (var r in resumen)
+                            {
+                                <tr>
+                                    <td>@r.Dia?.ToString("dd/MM/yyyy")</td>
+                                    <td class="text-end text-success">@((r.Ingresos ?? 0).ToString("C2"))</td>
+                                    <td class="text-end text-danger">@((r.Egresos ?? 0).ToString("C2"))</td>
+                                    <td class="text-end fw-bold @((r.UtilidadNeta ?? 0) >= 0 ? "text-success" : "text-danger")">@((r.UtilidadNeta ?? 0).ToString("C2"))</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            <h2 class="h5 mt-4">Alertas de stock bajo</h2>
+            @if (alertas.Count == 0)
+            {
+                <p class="text-muted">Ningún insumo está por debajo de su punto de reorden.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm table-striped">
+                        <thead><tr><th>Insumo</th><th class="text-end">Stock</th><th class="text-end">Reorden</th></tr></thead>
+                        <tbody>
+                            @foreach (var a in alertas)
+                            {
+                                <tr class="table-warning">
+                                    <td>@a.Nombre</td>
+                                    <td class="text-end">@a.StockTotal</td>
+                                    <td class="text-end">@a.PuntoReorden</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+
+        <div class="col-lg-6">
+            <h2 class="h5">Rentabilidad por plato</h2>
+            @if (costoPlato.Count == 0)
+            {
+                <p class="text-muted">Ningún plato tiene receta cargada todavía, así que no se puede estimar el margen.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm table-striped">
+                        <thead><tr><th>Plato</th><th class="text-end">Precio</th><th class="text-end">Costo</th><th class="text-end">Margen</th></tr></thead>
+                        <tbody>
+                            @foreach (var c in costoPlato)
+                            {
+                                <tr>
+                                    <td>@c.Nombre</td>
+                                    <td class="text-end">@c.PrecioVenta.ToString("C2")</td>
+                                    <td class="text-end">@((c.CostoIngredientes ?? 0).ToString("C2"))</td>
+                                    <td class="text-end fw-bold @((c.MargenEstimado ?? 0) >= 0 ? "text-success" : "text-danger")">@((c.MargenEstimado ?? 0).ToString("C2"))</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            <h2 class="h5 mt-4">Ventas por turno</h2>
+            @if (ventasPorTurno.Count == 0)
+            {
+                <p class="text-muted">Todavía no hay ventas registradas.</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm table-striped">
+                        <thead><tr><th>Día</th><th>Turno</th><th>Plato</th><th class="text-end">Unid.</th><th class="text-end">Ingreso</th></tr></thead>
+                        <tbody>
+                            @foreach (var v in ventasPorTurno)
+                            {
+                                <tr>
+                                    <td>@v.Dia?.ToString("dd/MM")</td>
+                                    <td>@v.Turno</td>
+                                    <td>@v.Plato</td>
+                                    <td class="text-end">@v.UnidadesVendidas</td>
+                                    <td class="text-end">@((v.IngresoGenerado ?? 0).ToString("C2"))</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+<style>
+    .stat-label { font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--bs-secondary-color); margin-bottom: .25rem; }
+    .stat-value { font-family: 'Fraunces', Georgia, serif; font-size: 1.9rem; font-weight: 600; }
+</style>
+
+@code {
+    private bool cargando = true;
+    private decimal ingresosHoy;
+    private decimal egresosHoy;
+    private decimal utilidadHoy;
+    private List<VwResumenFinancieroDiario> resumen = new();
+    private List<VwVentasPorTurno> ventasPorTurno = new();
+    private List<VwCostoPlato> costoPlato = new();
+    private List<VwAlertasStockBajo> alertas = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var hoy = DateOnly.FromDateTime(DateTime.Today);
+
+        resumen = await db.VwResumenFinancieroDiarios.OrderByDescending(r => r.Dia).Take(30).ToListAsync();
+        var filaHoy = resumen.FirstOrDefault(r => r.Dia == hoy);
+        ingresosHoy = filaHoy?.Ingresos ?? 0;
+        egresosHoy = filaHoy?.Egresos ?? 0;
+        utilidadHoy = filaHoy?.UtilidadNeta ?? 0;
+
+        ventasPorTurno = await db.VwVentasPorTurnos.OrderByDescending(v => v.Dia).Take(30).ToListAsync();
+        costoPlato = await db.VwCostoPlatos.OrderByDescending(c => c.MargenEstimado).ToListAsync();
+        alertas = await db.VwAlertasStockBajos.ToListAsync();
+
+        cargando = false;
+    }
+}

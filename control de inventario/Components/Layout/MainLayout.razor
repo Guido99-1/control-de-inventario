@@ -1,0 +1,40 @@
+@inherits LayoutComponentBase
+
+<div class="page">
+    <div class="sidebar">
+        <NavMenu />
+    </div>
+
+    <main>
+        <div class="top-row px-4">
+            <QuienEres />
+            <span class="today">@FechaHoy</span>
+        </div>
+
+        <article class="content px-4">
+            @Body
+        </article>
+    </main>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
+
+@code {
+    private static readonly string[] Dias = { "domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado" };
+    private static readonly string[] Meses = { "", "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre" };
+
+    private string FechaHoy
+    {
+        get
+        {
+            var hoy = DateTime.Now;
+            var dia = Dias[(int)hoy.DayOfWeek];
+            var texto = $"{dia}, {hoy.Day} de {Meses[hoy.Month]} de {hoy.Year}";
+            return char.ToUpper(texto[0]) + texto[1..];
+        }
+    }
+}

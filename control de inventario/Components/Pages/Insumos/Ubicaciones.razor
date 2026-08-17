@@ -1,0 +1,241 @@
+@page "/insumos/ubicaciones"
+@rendermode InteractiveServer
+@using control_de_inventario.Data
+@using control_de_inventario.Data.Entities
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<ControlInventarioContext> DbFactory
+
+<PageTitle>Ubicaciones</PageTitle>
+
+<h1>Ubicaciones de almacenamiento</h1>
+<p class="text-muted">Bodega, cocina, neveras, congelador, bar — cada lugar físico donde vive el stock.</p>
+
+@if (mensajeError is not null)
+{
+    <div class="alert alert-danger">@mensajeError</div>
+}
+
+<div class="card mb-4">
+    <div class="card-body">
+        <h5 class="card-title">@(editandoId is null ? "Nueva ubicación" : "Editar ubicación")</h5>
+        <EditForm Model="formModel" OnValidSubmit="Guardar">
+            <DataAnnotationsValidator />
+            <div class="row g-2">
+                <div class="col-md-4">
+                    <label class="form-label">Nombre</label>
+                    <InputText class="form-control" @bind-Value="formModel.Nombre" placeholder="Congelador Carnes" />
+                    <ValidationMessage For="() => formModel.Nombre" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Tipo</label>
+                    <InputSelect class="form-select" @bind-Value="formModel.Tipo">
+                        <option value="bodega">Bodega</option>
+                        <option value="cocina">Cocina</option>
+                        <option value="nevera">Nevera</option>
+                        <option value="congelador">Congelador</option>
+                        <option value="bar">Bar</option>
+                    </InputSelect>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Temp. mín (°C)</label>
+                    <InputNumber class="form-control" @bind-Value="formModel.TemperaturaMinC" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Temp. máx (°C)</label>
+                    <InputNumber class="form-control" @bind-Value="formModel.TemperaturaMaxC" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Capacidad (unidades)</label>
+                    <InputNumber class="form-control" @bind-Value="formModel.CapacidadUnidades" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Responsable (opcional)</label>
+                    <InputSelect class="form-select" @bind-Value="formModel.IdResponsable">
+                        <option value="">-- Sin asignar --</option>
+                        @foreach (var u in usuarios)
+                        {
+                            <option value="@u.IdUsuario">@u.NombreCompleto</option>
+                        }
+                    </InputSelect>
+                </div>
+                <div class="col-md-2 form-check ps-4 d-flex align-items-end">
+                    <div>
+                        <InputCheckbox class="form-check-input" id="activo" @bind-Value="formModel.Activo" />
+                        <label class="form-check-label" for="activo">Activa</label>
+                    </div>
+                </div>
+                <div class="col-md-3 d-flex align-items-end gap-2">
+                    <button type="submit" class="btn btn-primary">@(editandoId is null ? "Agregar" : "Guardar")</button>
+                    @if (editandoId is not null)
+                    {
+                        <button type="button" class="btn btn-outline-secondary" @onclick="CancelarEdicion">Cancelar</button>
+                    }
+                </div>
+            </div>
+            <ValidationSummary class="text-danger mt-2" />
+        </EditForm>
+    </div>
+</div>
+
+@if (ubicaciones is null)
+{
+    <p><em>Cargando...</em></p>
+}
+else if (ubicaciones.Count == 0)
+{
+    <p class="text-muted">Todavía no hay ubicaciones registradas.</p>
+}
+else
+{
+<div class="table-responsive">
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th>Nombre</th>
+                <th>Tipo</th>
+                <th>Temperatura</th>
+                <th>Responsable</th>
+                <th>Estado</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var u in ubicaciones)
+            {
+                <tr>
+                    <td>@u.Nombre</td>
+                    <td class="text-capitalize">@u.Tipo</td>
+                    <td>@(u.TemperaturaMinC is null && u.TemperaturaMaxC is null ? "—" : $"{u.TemperaturaMinC}° a {u.TemperaturaMaxC}°")</td>
+                    <td>@(u.IdResponsableNavigation?.NombreCompleto ?? "—")</td>
+                    <td>
+                        @if (u.Activo)
+                        {
+                            <span class="badge text-bg-success">Activa</span>
+                        }
+                        else
+                        {
+                            <span class="badge text-bg-secondary">Inactiva</span>
+                        }
+                    </td>
+                    <td class="text-end">
+                        <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => EditarUbicacion(u)">Editar</button>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => EliminarUbicacion(u.IdUbicacion)">Eliminar</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+}
+
+@code {
+    private List<UbicacionesAlmacenamiento>? ubicaciones;
+    private List<Usuario> usuarios = new();
+    private UbicacionFormModel formModel = new();
+    private int? editandoId;
+    private string? mensajeError;
+
+    protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        usuarios = await db.Usuarios.Where(u => u.Activo).OrderBy(u => u.NombreCompleto).ToListAsync();
+        ubicaciones = await db.UbicacionesAlmacenamientos
+            .Include(u => u.IdResponsableNavigation)
+            .OrderBy(u => u.Nombre)
+            .ToListAsync();
+    }
+
+    private void EditarUbicacion(UbicacionesAlmacenamiento u)
+    {
+        editandoId = u.IdUbicacion;
+        formModel = new UbicacionFormModel
+        {
+            Nombre = u.Nombre,
+            Tipo = u.Tipo,
+            TemperaturaMinC = u.TemperaturaMinC,
+            TemperaturaMaxC = u.TemperaturaMaxC,
+            CapacidadUnidades = u.CapacidadUnidades,
+            IdResponsable = u.IdResponsable?.ToString() ?? "",
+            Activo = u.Activo
+        };
+    }
+
+    private void CancelarEdicion()
+    {
+        editandoId = null;
+        formModel = new UbicacionFormModel();
+    }
+
+    private async Task Guardar()
+    {
+        mensajeError = null;
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        int? idResponsable = string.IsNullOrEmpty(formModel.IdResponsable) ? null : int.Parse(formModel.IdResponsable);
+
+        if (editandoId is null)
+        {
+            db.UbicacionesAlmacenamientos.Add(new UbicacionesAlmacenamiento
+            {
+                Nombre = formModel.Nombre.Trim(),
+                Tipo = formModel.Tipo,
+                TemperaturaMinC = formModel.TemperaturaMinC,
+                TemperaturaMaxC = formModel.TemperaturaMaxC,
+                CapacidadUnidades = formModel.CapacidadUnidades,
+                IdResponsable = idResponsable,
+                Activo = formModel.Activo
+            });
+        }
+        else
+        {
+            var entidad = await db.UbicacionesAlmacenamientos.FindAsync(editandoId.Value);
+            if (entidad is null) { mensajeError = "La ubicación ya no existe."; return; }
+            entidad.Nombre = formModel.Nombre.Trim();
+            entidad.Tipo = formModel.Tipo;
+            entidad.TemperaturaMinC = formModel.TemperaturaMinC;
+            entidad.TemperaturaMaxC = formModel.TemperaturaMaxC;
+            entidad.CapacidadUnidades = formModel.CapacidadUnidades;
+            entidad.IdResponsable = idResponsable;
+            entidad.Activo = formModel.Activo;
+        }
+
+        await db.SaveChangesAsync();
+        CancelarEdicion();
+        await CargarAsync();
+    }
+
+    private async Task EliminarUbicacion(int id)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var entidad = await db.UbicacionesAlmacenamientos.FindAsync(id);
+        if (entidad is null) return;
+
+        try
+        {
+            db.UbicacionesAlmacenamientos.Remove(entidad);
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            mensajeError = "No se puede eliminar: esta ubicación ya tiene stock o movimientos asociados.";
+            return;
+        }
+        await CargarAsync();
+    }
+
+    private class UbicacionFormModel
+    {
+        [Required(ErrorMessage = "El nombre es obligatorio")]
+        [StringLength(100)]
+        public string Nombre { get; set; } = string.Empty;
+
+        public string Tipo { get; set; } = "bodega";
+        public decimal? TemperaturaMinC { get; set; }
+        public decimal? TemperaturaMaxC { get; set; }
+        public int? CapacidadUnidades { get; set; }
+        public string IdResponsable { get; set; } = "";
+        public bool Activo { get; set; } = true;
+    }
+}

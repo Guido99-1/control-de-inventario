@@ -1,0 +1,119 @@
+@page "/insumos/productos"
+@rendermode InteractiveServer
+@using control_de_inventario.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<ControlInventarioContext> DbFactory
+
+<PageTitle>Insumos</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h1>Insumos</h1>
+        <p class="text-muted mb-0">Chuletas, filetes de pollo, sandías… el catálogo de lo que se compra para cocinar.</p>
+    </div>
+    <a class="btn btn-primary" href="/insumos/productos/nuevo">+ Nuevo insumo</a>
+</div>
+
+@if (mensajeError is not null)
+{
+    <div class="alert alert-danger">@mensajeError</div>
+}
+
+@if (productos is null)
+{
+    <p><em>Cargando...</em></p>
+}
+else if (productos.Count == 0)
+{
+    <p class="text-muted">Todavía no hay insumos registrados. <a href="/insumos/productos/nuevo">Crea el primero</a>.</p>
+}
+else
+{
+<div class="table-responsive">
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th>SKU</th>
+                <th>Nombre</th>
+                <th>Categoría</th>
+                <th>Unidad</th>
+                <th class="text-end">Stock mín.</th>
+                <th>Refrigeración</th>
+                <th>Estado</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var p in productos)
+            {
+                <tr>
+                    <td class="font-monospace">@p.CodigoSku</td>
+                    <td>@p.Nombre</td>
+                    <td>@p.Categoria</td>
+                    <td>@p.Unidad</td>
+                    <td class="text-end">@p.StockMinimo</td>
+                    <td>@(p.RequiereRefrigeracion ? "Sí" : "No")</td>
+                    <td>
+                        @if (p.Activo)
+                        {
+                            <span class="badge text-bg-success">Activo</span>
+                        }
+                        else
+                        {
+                            <span class="badge text-bg-secondary">Inactivo</span>
+                        }
+                    </td>
+                    <td class="text-end">
+                        <a class="btn btn-sm btn-outline-primary me-1" href="@($"/insumos/productos/editar/{p.IdProducto}")">Editar</a>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => Eliminar(p.IdProducto)">Eliminar</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+}
+
+@code {
+    private List<ProductoRow>? productos;
+
+    protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        productos = await db.Productos
+            .Include(p => p.IdCategoriaInsumoNavigation)
+            .Include(p => p.IdUnidadMedidaNavigation)
+            .OrderBy(p => p.Nombre)
+            .Select(p => new ProductoRow(
+                p.IdProducto, p.CodigoSku, p.Nombre,
+                p.IdCategoriaInsumoNavigation.Nombre, p.IdUnidadMedidaNavigation.Abreviatura,
+                p.StockMinimo, p.RequiereRefrigeracion, p.Activo))
+            .ToListAsync();
+    }
+
+    private string? mensajeError;
+
+    private async Task Eliminar(int id)
+    {
+        mensajeError = null;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var producto = await db.Productos.FindAsync(id);
+        if (producto is null) return;
+
+        try
+        {
+            db.Productos.Remove(producto);
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            mensajeError = "No se puede eliminar: este insumo ya tiene stock, lotes o movimientos asociados.";
+            return;
+        }
+        await CargarAsync();
+    }
+
+    private record ProductoRow(int IdProducto, string CodigoSku, string Nombre, string Categoria, string Unidad, decimal StockMinimo, bool RequiereRefrigeracion, bool Activo);
+}

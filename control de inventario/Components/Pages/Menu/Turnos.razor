@@ -1,0 +1,192 @@
+@page "/menu/turnos"
+@rendermode InteractiveServer
+@using control_de_inventario.Data
+@using control_de_inventario.Data.Entities
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<ControlInventarioContext> DbFactory
+
+<PageTitle>Turnos</PageTitle>
+
+<h1>Turnos</h1>
+<p class="text-muted">Desayuno, almuerzo, cena, merienda — cada turno define su horario y agrupa las ventas para reportes.</p>
+
+@if (mensajeError is not null)
+{
+    <div class="alert alert-danger">@mensajeError</div>
+}
+
+<div class="card mb-4">
+    <div class="card-body">
+        <h5 class="card-title">@(editandoId is null ? "Nuevo turno" : "Editar turno")</h5>
+        <EditForm Model="formModel" OnValidSubmit="Guardar">
+            <DataAnnotationsValidator />
+            <div class="row g-2 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label">Nombre</label>
+                    <InputText class="form-control" @bind-Value="formModel.Nombre" placeholder="Desayuno" />
+                    <ValidationMessage For="() => formModel.Nombre" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Hora inicio</label>
+                    <input type="time" class="form-control" @bind="formModel.HoraInicio" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Hora fin</label>
+                    <input type="time" class="form-control" @bind="formModel.HoraFin" />
+                </div>
+                <div class="col-md-2 form-check ps-4">
+                    <InputCheckbox class="form-check-input" id="activo" @bind-Value="formModel.Activo" />
+                    <label class="form-check-label" for="activo">Activo</label>
+                </div>
+                <div class="col-md-2 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary">@(editandoId is null ? "Agregar" : "Guardar")</button>
+                    @if (editandoId is not null)
+                    {
+                        <button type="button" class="btn btn-outline-secondary" @onclick="CancelarEdicion">Cancelar</button>
+                    }
+                </div>
+            </div>
+            <ValidationSummary class="text-danger mt-2" />
+        </EditForm>
+    </div>
+</div>
+
+@if (turnos is null)
+{
+    <p><em>Cargando...</em></p>
+}
+else if (turnos.Count == 0)
+{
+    <p class="text-muted">Todavía no hay turnos registrados.</p>
+}
+else
+{
+<div class="table-responsive">
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th>Nombre</th>
+                <th>Horario</th>
+                <th>Estado</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var t in turnos)
+            {
+                <tr>
+                    <td>@t.Nombre</td>
+                    <td>@t.HoraInicio.ToString("HH:mm") - @t.HoraFin.ToString("HH:mm")</td>
+                    <td>
+                        @if (t.Activo)
+                        {
+                            <span class="badge text-bg-success">Activo</span>
+                        }
+                        else
+                        {
+                            <span class="badge text-bg-secondary">Inactivo</span>
+                        }
+                    </td>
+                    <td class="text-end">
+                        <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => EditarTurno(t)">Editar</button>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => EliminarTurno(t.IdTurno)">Eliminar</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+}
+
+@code {
+    private List<Turno>? turnos;
+    private TurnoFormModel formModel = new();
+    private int? editandoId;
+    private string? mensajeError;
+
+    protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        turnos = await db.Turnos.OrderBy(t => t.HoraInicio).ToListAsync();
+    }
+
+    private void EditarTurno(Turno t)
+    {
+        editandoId = t.IdTurno;
+        formModel = new TurnoFormModel
+        {
+            Nombre = t.Nombre,
+            HoraInicio = t.HoraInicio,
+            HoraFin = t.HoraFin,
+            Activo = t.Activo
+        };
+    }
+
+    private void CancelarEdicion()
+    {
+        editandoId = null;
+        formModel = new TurnoFormModel();
+    }
+
+    private async Task Guardar()
+    {
+        mensajeError = null;
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        if (editandoId is null)
+        {
+            db.Turnos.Add(new Turno
+            {
+                Nombre = formModel.Nombre.Trim(),
+                HoraInicio = formModel.HoraInicio,
+                HoraFin = formModel.HoraFin,
+                Activo = formModel.Activo
+            });
+        }
+        else
+        {
+            var entidad = await db.Turnos.FindAsync(editandoId.Value);
+            if (entidad is null) { mensajeError = "El turno ya no existe."; return; }
+            entidad.Nombre = formModel.Nombre.Trim();
+            entidad.HoraInicio = formModel.HoraInicio;
+            entidad.HoraFin = formModel.HoraFin;
+            entidad.Activo = formModel.Activo;
+        }
+
+        await db.SaveChangesAsync();
+        CancelarEdicion();
+        await CargarAsync();
+    }
+
+    private async Task EliminarTurno(int id)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var entidad = await db.Turnos.FindAsync(id);
+        if (entidad is null) return;
+
+        try
+        {
+            db.Turnos.Remove(entidad);
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            mensajeError = "No se puede eliminar: hay platos o pedidos usando este turno.";
+            return;
+        }
+        await CargarAsync();
+    }
+
+    private class TurnoFormModel
+    {
+        [Required(ErrorMessage = "El nombre es obligatorio")]
+        [StringLength(30)]
+        public string Nombre { get; set; } = string.Empty;
+
+        public TimeOnly HoraInicio { get; set; } = new(6, 0);
+        public TimeOnly HoraFin { get; set; } = new(10, 30);
+        public bool Activo { get; set; } = true;
+    }
+}

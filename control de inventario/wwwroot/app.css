@@ -1,0 +1,349 @@
+/* =====================================================================
+   Identidad Hostería Agoyán — paleta oficial (regla 60/30/10) aplicada
+   sobre las variables de Bootstrap 5.3, para que botones, badges,
+   bordes y alertas de TODA la app se recoloreen desde un solo lugar.
+   ===================================================================== */
+
+@font-face {
+    font-family: 'Fraunces';
+    src: url('fonts/Fraunces-SemiBold.ttf') format('truetype');
+    font-weight: 600;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Nunito Sans';
+    src: url('fonts/NunitoSans-Regular.ttf') format('truetype');
+    font-weight: 400;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Nunito Sans';
+    src: url('fonts/NunitoSans-Bold.ttf') format('truetype');
+    font-weight: 700;
+    font-display: swap;
+}
+
+:root {
+    /* tokens de marca */
+    --agoyan-blue: #233460;
+    --agoyan-blue-light: #2c4176;
+    --agoyan-orange: #d97e2f;
+    --agoyan-orange-dark: #b4661f;
+    --agoyan-cream: #f3dcae;
+    --agoyan-mountain: #4a77c0;
+    --agoyan-coral: #dd4f3a;
+    --agoyan-green: #3f7d52;
+    --agoyan-amber: #e3a23b;
+
+    /* paleta -> Bootstrap */
+    --bs-primary: var(--agoyan-orange);
+    --bs-primary-rgb: 217, 126, 47;
+    --bs-primary-bg-subtle: #fbe8d3;
+    --bs-primary-border-subtle: #f0c393;
+    --bs-primary-text-emphasis: #7a430f;
+
+    --bs-secondary: var(--agoyan-blue);
+    --bs-secondary-rgb: 35, 52, 96;
+    --bs-secondary-bg-subtle: #dce1ec;
+    --bs-secondary-border-subtle: #aab6ce;
+    --bs-secondary-text-emphasis: #1a2748;
+
+    --bs-success: var(--agoyan-green);
+    --bs-success-rgb: 63, 125, 82;
+    --bs-success-bg-subtle: #dcebe1;
+    --bs-success-border-subtle: #a9cdb6;
+    --bs-success-text-emphasis: #204d30;
+
+    --bs-info: var(--agoyan-mountain);
+    --bs-info-rgb: 74, 119, 192;
+    --bs-info-bg-subtle: #dce7f5;
+    --bs-info-border-subtle: #a9c3e5;
+    --bs-info-text-emphasis: #24466e;
+
+    --bs-warning: var(--agoyan-amber);
+    --bs-warning-rgb: 227, 162, 59;
+    --bs-warning-bg-subtle: #f8ecd4;
+    --bs-warning-border-subtle: #ecd09b;
+    --bs-warning-text-emphasis: #6b4a0e;
+
+    --bs-danger: var(--agoyan-coral);
+    --bs-danger-rgb: 221, 79, 58;
+    --bs-danger-bg-subtle: #fadcd6;
+    --bs-danger-border-subtle: #f0aea1;
+    --bs-danger-text-emphasis: #7a2318;
+
+    --bs-dark: var(--agoyan-blue);
+    --bs-dark-rgb: 35, 52, 96;
+    --bs-light: #faf3e6;
+    --bs-light-rgb: 250, 243, 230;
+
+    --bs-body-font-family: 'Nunito Sans', system-ui, -apple-system, "Segoe UI", sans-serif;
+    --bs-body-bg: #faf8f4;
+    --bs-body-color: #23262b;
+    --bs-border-color: #e4dccb;
+    --bs-link-color: var(--agoyan-mountain);
+    --bs-link-color-rgb: 74, 119, 192;
+    --bs-link-hover-color: var(--agoyan-blue);
+    --bs-link-hover-color-rgb: 35, 52, 96;
+    --bs-border-radius: 0.6rem;
+    --bs-border-radius-sm: 0.4rem;
+    --bs-border-radius-lg: 0.85rem;
+    --bs-emphasis-color: var(--agoyan-blue);
+}
+
+html, body {
+    font-family: var(--bs-body-font-family);
+}
+
+h1, h2, h3, h4, h5, h6, .navbar-brand {
+    font-family: 'Fraunces', Georgia, serif;
+    font-weight: 600;
+    color: var(--agoyan-blue);
+    letter-spacing: -0.01em;
+}
+
+h1 { font-size: 1.9rem; }
+
+.text-muted {
+    color: #74705f !important;
+}
+
+.card {
+    --bs-card-bg: #fff;
+    border-color: var(--bs-border-color);
+    box-shadow: 0 1px 3px rgba(35, 52, 96, 0.06);
+}
+
+.badge {
+    font-weight: 600;
+    letter-spacing: 0.01em;
+}
+
+/* -- botones (Bootstrap hornea el color localmente por variante,
+      así que hay que pisar cada uno) -- */
+.btn {
+    font-weight: 600;
+    border-radius: var(--bs-border-radius);
+}
+
+/* objetivos de toque cómodos en tablet/celular — el personal de piso
+   usa esto con el dedo, no con mouse */
+@media (max-width: 767.98px) {
+    .btn:not(.btn-sm):not(.btn-link) {
+        min-height: 44px;
+        padding-top: .5rem;
+        padding-bottom: .5rem;
+    }
+    .form-select, .form-control {
+        min-height: 44px;
+    }
+    h1 { font-size: 1.5rem; }
+}
+
+.btn-primary {
+    --bs-btn-color: #fff;
+    --bs-btn-bg: var(--agoyan-orange);
+    --bs-btn-border-color: var(--agoyan-orange);
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: var(--agoyan-orange-dark);
+    --bs-btn-hover-border-color: var(--agoyan-orange-dark);
+    --bs-btn-focus-shadow-rgb: 217, 126, 47;
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: var(--agoyan-orange-dark);
+    --bs-btn-active-border-color: var(--agoyan-orange-dark);
+    --bs-btn-disabled-color: #fff;
+    --bs-btn-disabled-bg: var(--agoyan-orange);
+    --bs-btn-disabled-border-color: var(--agoyan-orange);
+}
+
+.btn-success {
+    --bs-btn-color: #fff;
+    --bs-btn-bg: var(--agoyan-green);
+    --bs-btn-border-color: var(--agoyan-green);
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: #356a46;
+    --bs-btn-hover-border-color: #356a46;
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: #2c583b;
+    --bs-btn-active-border-color: #2c583b;
+    --bs-btn-disabled-color: #fff;
+    --bs-btn-disabled-bg: var(--agoyan-green);
+    --bs-btn-disabled-border-color: var(--agoyan-green);
+}
+
+.btn-danger {
+    --bs-btn-color: #fff;
+    --bs-btn-bg: var(--agoyan-coral);
+    --bs-btn-border-color: var(--agoyan-coral);
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: #c23f2c;
+    --bs-btn-hover-border-color: #c23f2c;
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: #a83525;
+    --bs-btn-active-border-color: #a83525;
+    --bs-btn-disabled-color: #fff;
+    --bs-btn-disabled-bg: var(--agoyan-coral);
+    --bs-btn-disabled-border-color: var(--agoyan-coral);
+}
+
+.btn-outline-primary {
+    --bs-btn-color: var(--agoyan-orange);
+    --bs-btn-border-color: var(--agoyan-orange);
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: var(--agoyan-orange);
+    --bs-btn-hover-border-color: var(--agoyan-orange);
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: var(--agoyan-orange);
+    --bs-btn-active-border-color: var(--agoyan-orange);
+    --bs-btn-disabled-color: var(--agoyan-orange);
+    --bs-btn-disabled-border-color: var(--agoyan-orange);
+}
+
+.btn-outline-secondary {
+    --bs-btn-color: var(--agoyan-blue);
+    --bs-btn-border-color: #b7bdca;
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: var(--agoyan-blue);
+    --bs-btn-hover-border-color: var(--agoyan-blue);
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: var(--agoyan-blue);
+    --bs-btn-active-border-color: var(--agoyan-blue);
+    --bs-btn-disabled-color: var(--agoyan-blue);
+    --bs-btn-disabled-border-color: #b7bdca;
+}
+
+.btn-outline-success {
+    --bs-btn-color: var(--agoyan-green);
+    --bs-btn-border-color: var(--agoyan-green);
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: var(--agoyan-green);
+    --bs-btn-hover-border-color: var(--agoyan-green);
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: var(--agoyan-green);
+    --bs-btn-active-border-color: var(--agoyan-green);
+    --bs-btn-disabled-color: var(--agoyan-green);
+    --bs-btn-disabled-border-color: var(--agoyan-green);
+}
+
+.btn-outline-danger {
+    --bs-btn-color: var(--agoyan-coral);
+    --bs-btn-border-color: var(--agoyan-coral);
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: var(--agoyan-coral);
+    --bs-btn-hover-border-color: var(--agoyan-coral);
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: var(--agoyan-coral);
+    --bs-btn-active-border-color: var(--agoyan-coral);
+    --bs-btn-disabled-color: var(--agoyan-coral);
+    --bs-btn-disabled-border-color: var(--agoyan-coral);
+}
+
+.btn-outline-info {
+    --bs-btn-color: var(--agoyan-mountain);
+    --bs-btn-border-color: var(--agoyan-mountain);
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: var(--agoyan-mountain);
+    --bs-btn-hover-border-color: var(--agoyan-mountain);
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: var(--agoyan-mountain);
+    --bs-btn-active-border-color: var(--agoyan-mountain);
+    --bs-btn-disabled-color: var(--agoyan-mountain);
+    --bs-btn-disabled-border-color: var(--agoyan-mountain);
+}
+
+.btn-outline-dark {
+    --bs-btn-color: var(--agoyan-blue);
+    --bs-btn-border-color: var(--agoyan-blue);
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: var(--agoyan-blue);
+    --bs-btn-hover-border-color: var(--agoyan-blue);
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: var(--agoyan-blue);
+    --bs-btn-active-border-color: var(--agoyan-blue);
+    --bs-btn-disabled-color: var(--agoyan-blue);
+    --bs-btn-disabled-border-color: var(--agoyan-blue);
+}
+
+/* el azul montaña es más oscuro que el cian por defecto de Bootstrap:
+   necesita texto blanco, no negro, para el contraste de las badges */
+.text-bg-info {
+    color: #fff !important;
+}
+
+/* filas "bajo mínimo" en Stock.razor */
+.table-warning {
+    --bs-table-color: #4a3405;
+    --bs-table-bg: var(--bs-warning-bg-subtle);
+    --bs-table-border-color: var(--bs-warning-border-subtle);
+    --bs-table-striped-bg: #f2e2bd;
+    --bs-table-striped-color: #4a3405;
+    --bs-table-active-bg: #f2e2bd;
+}
+
+a, .btn-link {
+    color: var(--bs-link-color);
+    text-decoration: none;
+}
+a:hover, .btn-link:hover {
+    color: var(--bs-link-hover-color);
+    text-decoration: underline;
+}
+
+.form-check-input:checked {
+    background-color: var(--agoyan-orange);
+    border-color: var(--agoyan-orange);
+}
+
+.form-control:focus, .form-select:focus {
+    border-color: var(--agoyan-mountain);
+    box-shadow: 0 0 0 0.2rem rgba(74, 119, 192, 0.2);
+}
+
+.btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-check-input:focus {
+    box-shadow: 0 0 0 0.15rem #fff, 0 0 0 0.3rem rgba(217, 126, 47, 0.45);
+}
+
+.content {
+    padding-top: 1.1rem;
+}
+
+h1:focus {
+    outline: none;
+}
+
+.valid.modified:not([type=checkbox]) {
+    outline: 1px solid var(--agoyan-green);
+}
+
+.invalid {
+    outline: 1px solid var(--agoyan-coral);
+}
+
+.validation-message {
+    color: var(--agoyan-coral);
+}
+
+.blazor-error-boundary {
+    background: url(data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTYiIGhlaWdodD0iNDkiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIG92ZXJmbG93PSJoaWRkZW4iPjxkZWZzPjxjbGlwUGF0aCBpZD0iY2xpcDAiPjxyZWN0IHg9IjIzNSIgeT0iNTEiIHdpZHRoPSI1NiIgaGVpZ2h0PSI0OSIvPjwvY2xpcFBhdGg+PC9kZWZzPjxnIGNsaXAtcGF0aD0idXJsKCNjbGlwMCkiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0yMzUgLTUxKSI+PHBhdGggZD0iTTI2My41MDYgNTFDMjY0LjcxNyA1MSAyNjUuODEzIDUxLjQ4MzcgMjY2LjYwNiA1Mi4yNjU4TDI2Ny4wNTIgNTIuNzk4NyAyNjcuNTM5IDUzLjYyODMgMjkwLjE4NSA5Mi4xODMxIDI5MC41NDUgOTIuNzk1IDI5MC42NTYgOTIuOTk2QzI5MC44NzcgOTMuNTEzIDI5MSA5NC4wODE1IDI5MSA5NC42NzgyIDI5MSA5Ny4wNjUxIDI4OS4wMzggOTkgMjg2LjYxNyA5OUwyNDAuMzgzIDk5QzIzNy45NjMgOTkgMjM2IDk3LjA2NTEgMjM2IDk0LjY3ODIgMjM2IDk0LjM3OTkgMjM2LjAzMSA5NC4wODg2IDIzNi4wODkgOTMuODA3MkwyMzYuMzM4IDkzLjAxNjIgMjM2Ljg1OCA5Mi4xMzE0IDI1OS40NzMgNTMuNjI5NCAyNTkuOTYxIDUyLjc5ODUgMjYwLjQwNyA1Mi4yNjU4QzI2MS4yIDUxLjQ4MzcgMjYyLjI5NiA1MSAyNjMuNTA2IDUxWk0yNjMuNTg2IDY2LjAxODNDMjYwLjczNyA2Ni4wMTgzIDI1OS4zMTMgNjcuMTI0NSAyNTkuMzEzIDY5LjMzNyAyNTkuMzEzIDY5LjYxMDIgMjU5LjMzMiA2OS44NjA4IDI1OS4zNzEgNzAuMDg4N0wyNjEuNzk1IDg0LjAxNjEgMjY1LjM4IDg0LjAxNjEgMjY3LjgyMSA2OS43NDc1QzI2Ny44NiA2OS43MzA5IDI2Ny44NzkgNjkuNTg3NyAyNjcuODc5IDY5LjMxNzkgMjY3Ljg3OSA2Ny4xMTgyIDI2Ni40NDggNjYuMDE4MyAyNjMuNTg2IDY2LjAxODNaTTI2My41NzYgODYuMDU0N0MyNjEuMDQ5IDg2LjA1NDcgMjU5Ljc4NiA4Ny4zMDA1IDI1OS43ODYgODkuNzkyMSAyNTkuNzg2IDkyLjI4MzcgMjYxLjA0OSA5My41Mjk1IDI2My41NzYgOTMuNTI5NSAyNjYuMTE2IDkzLjUyOTUgMjY3LjM4NyA5Mi4yODM3IDI2Ny4zODcgODkuNzkyMSAyNjcuMzg3IDg3LjMwMDUgMjY2LjExNiA4Ni4wNTQ3IDI2My41NzYgODYuMDU0N1oiIGZpbGw9IiNGRkU1MDAiIGZpbGwtcnVsZT0iZXZlbm9kZCIvPjwvZz48L3N2Zz4=) no-repeat 1rem/1.8rem, var(--agoyan-coral);
+    padding: 1rem 1rem 1rem 3.7rem;
+    color: white;
+}
+
+    .blazor-error-boundary::after {
+        content: "An error has occurred."
+    }
+
+.darker-border-checkbox.form-check-input {
+    border-color: #929292;
+}
+
+.form-floating > .form-control-plaintext::placeholder, .form-floating > .form-control::placeholder {
+    color: var(--bs-secondary-color);
+    text-align: end;
+}
+
+.form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
+    text-align: start;
+}

@@ -1,0 +1,251 @@
+@page "/admin/usuarios"
+@rendermode InteractiveServer
+@using control_de_inventario.Data
+@using control_de_inventario.Data.Entities
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<ControlInventarioContext> DbFactory
+
+<PageTitle>Usuarios</PageTitle>
+
+<h1>Usuarios</h1>
+<p class="text-muted">Empleados con acceso al sistema — quién registra cada movimiento, compra o venta.</p>
+
+@if (mensajeError is not null)
+{
+    <div class="alert alert-danger">@mensajeError</div>
+}
+
+<div class="card mb-4">
+    <div class="card-body">
+        <h5 class="card-title">@(editandoId is null ? "Nuevo usuario" : "Editar usuario")</h5>
+        <EditForm Model="formModel" OnValidSubmit="Guardar">
+            <DataAnnotationsValidator />
+            <div class="row g-2">
+                <div class="col-md-4">
+                    <label class="form-label">Nombre completo</label>
+                    <InputText class="form-control" @bind-Value="formModel.NombreCompleto" />
+                    <ValidationMessage For="() => formModel.NombreCompleto" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Cargo</label>
+                    <InputSelect class="form-select" @bind-Value="formModel.Cargo">
+                        <option value="administrador">Administrador</option>
+                        <option value="cajero">Cajero</option>
+                        <option value="mesero">Mesero</option>
+                        <option value="cocina">Cocina</option>
+                        <option value="bodeguero">Bodeguero</option>
+                    </InputSelect>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Usuario (login)</label>
+                    <InputText class="form-control" @bind-Value="formModel.UsuarioLogin" />
+                    <ValidationMessage For="() => formModel.UsuarioLogin" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Email</label>
+                    <InputText class="form-control" @bind-Value="formModel.Email" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">@(editandoId is null ? "Contraseña" : "Nueva contraseña (opcional)")</label>
+                    <InputText type="password" class="form-control" @bind-Value="formModel.Password" />
+                    <ValidationMessage For="() => formModel.Password" />
+                </div>
+                <div class="col-md-2 d-flex align-items-end form-check ps-4">
+                    <div>
+                        <InputCheckbox class="form-check-input" id="activo" @bind-Value="formModel.Activo" />
+                        <label class="form-check-label" for="activo">Activo</label>
+                    </div>
+                </div>
+                <div class="col-md-3 d-flex align-items-end gap-2">
+                    <button type="submit" class="btn btn-primary">@(editandoId is null ? "Agregar" : "Guardar")</button>
+                    @if (editandoId is not null)
+                    {
+                        <button type="button" class="btn btn-outline-secondary" @onclick="CancelarEdicion">Cancelar</button>
+                    }
+                </div>
+            </div>
+            <ValidationSummary class="text-danger mt-2" />
+        </EditForm>
+    </div>
+</div>
+
+@if (usuarios is null)
+{
+    <p><em>Cargando...</em></p>
+}
+else if (usuarios.Count == 0)
+{
+    <p class="text-muted">Todavía no hay usuarios registrados.</p>
+}
+else
+{
+<div class="table-responsive">
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th>Nombre</th>
+                <th>Cargo</th>
+                <th>Usuario</th>
+                <th>Email</th>
+                <th>Estado</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var u in usuarios)
+            {
+                <tr>
+                    <td>@u.NombreCompleto</td>
+                    <td class="text-capitalize">@u.Cargo</td>
+                    <td>@u.UsuarioLogin</td>
+                    <td>@u.Email</td>
+                    <td>
+                        @if (u.Activo)
+                        {
+                            <span class="badge text-bg-success">Activo</span>
+                        }
+                        else
+                        {
+                            <span class="badge text-bg-secondary">Inactivo</span>
+                        }
+                    </td>
+                    <td class="text-end">
+                        <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => EditarUsuario(u)">Editar</button>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => EliminarUsuario(u.IdUsuario)">Eliminar</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+}
+
+@code {
+    private List<Usuario>? usuarios;
+    private UsuarioFormModel formModel = new();
+    private int? editandoId;
+    private string? mensajeError;
+
+    protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        usuarios = await db.Usuarios.OrderBy(u => u.NombreCompleto).ToListAsync();
+    }
+
+    private void EditarUsuario(Usuario u)
+    {
+        editandoId = u.IdUsuario;
+        formModel = new UsuarioFormModel
+        {
+            NombreCompleto = u.NombreCompleto,
+            Cargo = u.Cargo,
+            UsuarioLogin = u.UsuarioLogin,
+            Email = u.Email,
+            Activo = u.Activo,
+            Password = null
+        };
+    }
+
+    private void CancelarEdicion()
+    {
+        editandoId = null;
+        formModel = new UsuarioFormModel();
+    }
+
+    private async Task Guardar()
+    {
+        mensajeError = null;
+
+        if (editandoId is null && string.IsNullOrWhiteSpace(formModel.Password))
+        {
+            mensajeError = "La contraseña es obligatoria para un usuario nuevo.";
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        if (editandoId is null)
+        {
+            db.Usuarios.Add(new Usuario
+            {
+                NombreCompleto = formModel.NombreCompleto.Trim(),
+                Cargo = formModel.Cargo,
+                UsuarioLogin = formModel.UsuarioLogin.Trim(),
+                Email = string.IsNullOrWhiteSpace(formModel.Email) ? null : formModel.Email.Trim(),
+                PasswordHash = PasswordHasher.Hash(formModel.Password!),
+                Activo = formModel.Activo
+            });
+        }
+        else
+        {
+            var entidad = await db.Usuarios.FindAsync(editandoId.Value);
+            if (entidad is null) { mensajeError = "El usuario ya no existe."; return; }
+            entidad.NombreCompleto = formModel.NombreCompleto.Trim();
+            entidad.Cargo = formModel.Cargo;
+            entidad.UsuarioLogin = formModel.UsuarioLogin.Trim();
+            entidad.Email = string.IsNullOrWhiteSpace(formModel.Email) ? null : formModel.Email.Trim();
+            entidad.Activo = formModel.Activo;
+            if (!string.IsNullOrWhiteSpace(formModel.Password))
+            {
+                entidad.PasswordHash = PasswordHasher.Hash(formModel.Password);
+            }
+        }
+
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            mensajeError = "No se pudo guardar: revisa que el usuario (login) y el email no estén repetidos.";
+            return;
+        }
+
+        CancelarEdicion();
+        await CargarAsync();
+    }
+
+    private async Task EliminarUsuario(int id)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var entidad = await db.Usuarios.FindAsync(id);
+        if (entidad is null) return;
+
+        try
+        {
+            db.Usuarios.Remove(entidad);
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            mensajeError = "No se puede eliminar: este usuario ya tiene movimientos, compras o pedidos registrados.";
+            return;
+        }
+
+        await CargarAsync();
+    }
+
+    private class UsuarioFormModel
+    {
+        [Required(ErrorMessage = "El nombre es obligatorio")]
+        [StringLength(120)]
+        public string NombreCompleto { get; set; } = string.Empty;
+
+        public string Cargo { get; set; } = "mesero";
+
+        [Required(ErrorMessage = "El usuario de acceso es obligatorio")]
+        [StringLength(40)]
+        public string UsuarioLogin { get; set; } = string.Empty;
+
+        [EmailAddress]
+        [StringLength(120)]
+        public string? Email { get; set; }
+
+        [StringLength(100, MinimumLength = 4, ErrorMessage = "Mínimo 4 caracteres")]
+        public string? Password { get; set; }
+
+        public bool Activo { get; set; } = true;
+    }
+}

@@ -1,0 +1,109 @@
+@page "/menu/platos"
+@rendermode InteractiveServer
+@using control_de_inventario.Data
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<ControlInventarioContext> DbFactory
+@inject NavigationManager Nav
+
+<PageTitle>Platos</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h1>Platos</h1>
+        <p class="text-muted mb-0">El menú que se vende — cada plato con su categoría, precio y turnos disponibles.</p>
+    </div>
+    <a class="btn btn-primary" href="/menu/platos/nuevo">+ Nuevo plato</a>
+</div>
+
+@if (platos is null)
+{
+    <p><em>Cargando...</em></p>
+}
+else if (platos.Count == 0)
+{
+    <p class="text-muted">Todavía no hay platos registrados. <a href="/menu/platos/nuevo">Crea el primero</a>.</p>
+}
+else
+{
+<div class="table-responsive">
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th>Nombre</th>
+                <th>Categoría</th>
+                <th class="text-end">Precio</th>
+                <th>Turnos</th>
+                <th>Estado</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var p in platos)
+            {
+                <tr>
+                    <td>@p.Nombre</td>
+                    <td>@p.Categoria</td>
+                    <td class="text-end">@p.PrecioVenta.ToString("C2")</td>
+                    <td>
+                        @foreach (var t in p.Turnos)
+                        {
+                            <span class="badge text-bg-secondary me-1">@t</span>
+                        }
+                    </td>
+                    <td>
+                        @if (p.Activo)
+                        {
+                            <span class="badge text-bg-success">Activo</span>
+                        }
+                        else
+                        {
+                            <span class="badge text-bg-secondary">Inactivo</span>
+                        }
+                    </td>
+                    <td class="text-end">
+                        <a class="btn btn-sm btn-outline-primary me-1" href="@($"/menu/platos/editar/{p.IdPlato}")">Editar</a>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => Eliminar(p.IdPlato)">Eliminar</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+}
+
+@code {
+    private List<PlatoRow>? platos;
+
+    protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        platos = await db.Platos
+            .Include(p => p.IdCategoriaPlatoNavigation)
+            .Include(p => p.IdTurnos)
+            .OrderBy(p => p.Nombre)
+            .Select(p => new PlatoRow(
+                p.IdPlato,
+                p.Nombre,
+                p.IdCategoriaPlatoNavigation.Nombre,
+                p.PrecioVenta,
+                p.Activo,
+                p.IdTurnos.Select(t => t.Nombre).ToList()))
+            .ToListAsync();
+    }
+
+    private async Task Eliminar(int idPlato)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var plato = await db.Platos.FindAsync(idPlato);
+        if (plato is not null)
+        {
+            db.Platos.Remove(plato);
+            await db.SaveChangesAsync();
+        }
+        await CargarAsync();
+    }
+
+    private record PlatoRow(int IdPlato, string Nombre, string Categoria, decimal PrecioVenta, bool Activo, List<string> Turnos);
+}
